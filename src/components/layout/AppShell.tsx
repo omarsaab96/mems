@@ -1,8 +1,8 @@
 "use client";
 
-import { Album, Clock3, Heart, Home as HomeIcon, ImagePlus, LogOut, Settings, Upload } from "lucide-react";
+import { Album, Clock3, Heart, Home as HomeIcon, ImagePlus, Settings, Upload } from "lucide-react";
 import Image from "next/image";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { AppSection } from "@/lib/app-types";
 import type { Couple, User } from "@/lib/entities";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,6 @@ export function AppShell({
   users,
   currentUserId,
   onOpenProfile,
-  onLogout,
   headerActions,
   children,
 }: {
@@ -26,16 +25,30 @@ export function AppShell({
   users: User[];
   currentUserId: string;
   onOpenProfile: () => void;
-  onLogout: () => void;
   headerActions?: ReactNode;
   children: ReactNode;
 }) {
   const currentUser = users.find((user) => user.id === currentUserId) ?? users[0] ?? null;
 
+  const uploadInput = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLElement>(null);
+  const sections = [
+    ["dashboard", "Home", HomeIcon], ["media", "Review", ImagePlus],
+    ["albums", "Albums", Album], ["memories", "Memories", Heart],
+    ["timeline", "Timeline", Clock3],
+  ] as const;
+  function navigate(section: AppSection) {
+    setActiveSection(section);
+    window.scrollTo({ top: 0, behavior: "instant" });
+    contentRef.current?.focus({ preventScroll: true });
+  }
+
   return (
-    <main className="min-h-screen bg-[#fbfaf8] text-[#202124]">
+    <main className="app-shell min-h-dvh bg-[#fbfaf8] text-[#202124]">
+      <input ref={uploadInput} type="file" multiple accept="image/*,video/*" className="sr-only" tabIndex={-1} aria-label="Upload media"
+        onChange={(event) => { onUpload(event.target.files); event.currentTarget.value = ""; }} />
       <div className="grid min-h-screen lg:grid-cols-[280px_1fr] max-[1300px]:lg:grid-cols-[240px_1fr]">
-        <aside className="flex h-screen max-h-screen flex-col overflow-hidden border-r border-[#e6e0d8] bg-white p-5 lg:sticky lg:top-0 max-[1300px]:p-4">
+        <aside className="hidden h-screen lg:flex max-h-screen flex-col overflow-hidden border-r border-[#e6e0d8] bg-white p-5 lg:sticky lg:top-0 max-[1300px]:p-4">
           <div>
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-md bg-[#ef6f5e] text-white max-[1300px]:h-10 max-[1300px]:w-10">
@@ -137,17 +150,31 @@ export function AppShell({
             <div className="mt-3">
               <button
                 type="button"
-                onClick={onLogout}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border border-[#d8d0c6] text-sm font-semibold text-[#9a3f34] transition hover:bg-[#f8e4df]"
+                onClick={() => uploadInput.current?.click()}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border border-[#d8d0c6] text-sm font-semibold text-[#1f7a7a] transition hover:bg-[#e3f1ed]"
               >
-                <LogOut size={16} aria-hidden="true" />
-                Log out
+                <Upload size={16} aria-hidden="true" />
+                Upload media
               </button>
             </div>
           </div>
         </aside>
 
-        <section className="min-w-0 p-5 lg:p-8 max-[1300px]:lg:p-5">
+        <header className="mobile-app-header lg:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <Heart size={22} className="shrink-0 text-[#ef6f5e]" fill="currentColor" aria-hidden="true" />
+            <span className="truncate font-semibold">{couple.displayName || "Mems"}</span>
+          </div>
+          <div className="flex shrink-0 gap-1">
+            <button type="button" onClick={onOpenProfile} aria-label="Profile settings" className="flex h-11 w-11 items-center justify-center rounded-full bg-[#fff1ec] text-[#b84f3f]">
+              <Settings size={20} aria-hidden="true" />
+            </button>
+            <button type="button" onClick={() => uploadInput.current?.click()} aria-label="Upload media" title="Upload media" className="flex h-11 w-11 items-center justify-center rounded-full text-[#6b7177]">
+              <Upload size={20} aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+        <section ref={contentRef} tabIndex={-1} className="app-content min-w-0 outline-none p-4 lg:p-8 max-[1300px]:lg:p-5">
           {activeSection !== "media" && (
             <header className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div>
@@ -161,7 +188,7 @@ export function AppShell({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {headerActions}
-                <label className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#1f7a7a] px-4 text-sm font-semibold text-white shadow-sm max-[1300px]:h-10 max-[1300px]:px-3">
+                <label className="hidden lg:inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#1f7a7a] px-4 text-sm font-semibold text-white shadow-sm max-[1300px]:h-10 max-[1300px]:px-3">
                   <Upload size={17} aria-hidden="true" />
                   Upload media
                   <input
@@ -179,6 +206,14 @@ export function AppShell({
           {children}
         </section>
       </div>
+      <nav aria-label="Main navigation" className="mobile-tab-bar lg:hidden">
+        {sections.map(([id, label, Icon]) => (
+          <button key={id} type="button" onClick={() => navigate(id)} aria-current={activeSection === id ? "page" : undefined}
+            className={cn("flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl py-2 text-[10px] font-semibold transition", activeSection === id ? "bg-[#fff1ec] text-[#b84f3f]" : "text-[#6b7177]")}>
+            <Icon size={21} aria-hidden="true" /><span>{label}</span>
+          </button>
+        ))}
+      </nav>
     </main>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Album as AlbumIcon, Clock3, Heart, Vote, X } from "lucide-react";
+import { Album as AlbumIcon, Clock3, Heart, LogOut, Vote, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Albums } from "@/components/albums/Albums";
 import { AuthScreen } from "@/components/auth/AuthScreen";
@@ -827,7 +827,6 @@ export default function Home() {
       users={users}
       currentUserId={currentUserId}
       onOpenProfile={openProfileModal}
-      onLogout={handleLogout}
     >
       {isApiPending && (
         <div className="fixed right-5 top-5 z-[70] inline-flex h-10 items-center gap-2 rounded-md border border-[#d8d0c6] bg-white/95 px-3 text-sm font-semibold text-[#202124] shadow-lg backdrop-blur">
@@ -923,7 +922,7 @@ export default function Home() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
-              <h3 className="text-lg font-semibold">Add folder</h3>
+              <h3 className="text-lg font-semibold">New folder</h3>
               <button
                 type="button"
                 title="Close"
@@ -1017,6 +1016,12 @@ export default function Home() {
                 className="inline-flex h-10 items-center justify-center rounded-md bg-[#202124] px-4 text-sm font-semibold text-white"
               >
                 Save
+              </button>
+            </div>
+            <div className="mt-5 border-t border-[#e6e0d8] pt-4">
+              <button type="button" onClick={() => { void handleLogout(); }} disabled={isApiPending}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-[#d8d0c6] text-sm font-semibold text-[#9a3f34] transition hover:bg-[#f8e4df] disabled:opacity-50">
+                <LogOut size={17} aria-hidden="true" />Log out
               </button>
             </div>
           </form>

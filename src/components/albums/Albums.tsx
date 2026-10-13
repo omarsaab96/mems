@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   CalendarDays,
   Check,
@@ -15,10 +15,24 @@ import {
   X,
 } from "lucide-react";
 import Image from "next/image";
+import { AlbumActions, type AlbumAction } from "@/components/albums/AlbumActions";
 import { MediaMosaic } from "@/components/albums/MediaMosaic";
+import { SwipePreview } from "@/components/media/SwipePreview";
 import { MediaPreview } from "@/components/media/MediaPreview";
 import type { Album, AlbumChangeRequest, AlbumChangeRequestType, Media, User } from "@/lib/entities";
 import { formatDate } from "@/lib/utils";
+
+function subscribeToAlbumNavigation(onChange: () => void) {
+  window.addEventListener("popstate", onChange);
+  window.addEventListener("hashchange", onChange);
+  return () => {
+    window.removeEventListener("popstate", onChange);
+    window.removeEventListener("hashchange", onChange);
+  };
+}
+function currentAlbumDetail() {
+  return new URLSearchParams(window.location.hash.slice(1)).get("album") ?? "";
+}
 
 export function Albums({
   albums,
@@ -58,6 +72,21 @@ export function Albums({
   currentUserId: string;
   users: User[];
 }) {
+  const detailAlbumId = useSyncExternalStore(subscribeToAlbumNavigation, currentAlbumDetail, () => "");
+  const showingAlbumDetail = albums.some((album) => album.id === detailAlbumId);
+  function openAlbumDetail(albumId: string) {
+    window.history.pushState({ ...window.history.state, memsAlbumDetail: true }, "", `#album=${encodeURIComponent(albumId)}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  function backToAlbums() {
+    if (window.history.state?.memsAlbumDetail) window.history.back();
+    else {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }
+  }
+  const uploadInputs = useRef(new Map<string, HTMLInputElement>());
   const [confirmingAlbumId, setConfirmingAlbumId] = useState<string | null>(null);
   const [previewAlbumId, setPreviewAlbumId] = useState<string | null>(null);
   const [previewRequestId, setPreviewRequestId] = useState<string | null>(null);
@@ -370,7 +399,7 @@ export function Albums({
 
   if (!albums.length) {
     return (
-      <section className="rounded-md border border-[#e6e0d8] bg-white p-5 shadow-sm max-[1300px]:p-4">
+      <section className="album-card min-w-0 rounded-xl border border-[#e6e0d8] bg-white p-4 shadow-sm sm:p-5">
         <h3 className="text-2xl font-semibold tracking-normal max-[1300px]:text-xl">No albums yet</h3>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6b7177]">
           Create an album from a folder after voting.
@@ -381,7 +410,8 @@ export function Albums({
 
   return (
     <>
-      <div className="space-y-5">
+      {showingAlbumDetail && <button type="button" onClick={backToAlbums} className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[#1f7a7a]"><ChevronLeft size={20} aria-hidden="true" />All albums</button>}
+      <div className="albums-list min-w-0 space-y-5">
         {albums.map((album) => {
           const items = albumMedia(album);
           const selectedMediaIds = selectedAlbumMediaIds(album.id);
@@ -404,9 +434,9 @@ export function Albums({
           return (
             <section
               key={album.id}
-              className="rounded-md border border-[#e6e0d8] bg-white p-5 shadow-sm max-[1300px]:p-4"
+              className={`album-card min-w-0 rounded-xl border border-[#e6e0d8] bg-white p-4 shadow-sm sm:p-5 ${showingAlbumDetail && detailAlbumId !== album.id ? "hidden" : ""}`}
             >
-              <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+              <div className="album-card-header flex min-w-0 flex-row items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   {isEditing ? (
                     <div className="max-w-2xl space-y-2">
@@ -433,15 +463,10 @@ export function Albums({
                   ) : (
                     <>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-2xl font-semibold tracking-normal max-[1300px]:text-xl">{album.title}</h3>
-                        <button
-                          type="button"
-                          title="Edit album"
-                          onClick={() => startAlbumEdit(album)}
-                          className="flex h-8 w-8 items-center justify-center rounded-md text-[#5f666d] transition hover:bg-[#f4f1ec] hover:text-[#202124]"
-                        >
-                          <Pencil size={15} aria-hidden="true" />
-                        </button>
+                        <h3 className="min-w-0 flex-1 break-words text-xl font-semibold tracking-normal sm:text-2xl">
+                          <button type="button" onClick={() => openAlbumDetail(album.id)} className="text-left">{album.title}</button>
+                        </h3>
+
                       </div>
                       <p className="max-w-2xl text-sm leading-6 text-[#6b7177]">
                         {album.description || "No description yet."}
@@ -469,107 +494,38 @@ export function Albums({
                       {isBusy ? "Saving..." : "Save"}
                     </button>
                   </div>
-                ) : isPendingDeletion && hasCurrentUserApproved ? (
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center justify-center text-xs text-[#6b7177]">
-                      Pending approval from partner
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void cancelDeleteRequest(album)}
-                      disabled={isBusy}
-                      className="inline-flex text-[#6b7177] transition hover:text-[#ef6f5e] disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <span className="text-[12px]  font-bold">{isBusy ? "Cancelling..." : "Cancel"}</span>
-                    </button>
-                  </div>
                 ) : (
-                  <div className="flex items-center gap-2">
-                    {isPendingDeletion && <span className="inline-flex items-center justify-center text-xs text-[#6b7177]">
-                      Your partner has requested to delete this album
-                    </span>}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        clearAlbumError(album.id);
-                        setConfirmingAlbumId(album.id);
-                      }}
-                      className={isPendingDeletion ? "inline-flex text-[#6b7177] transition hover:text-[#ef6f5e] disabled:cursor-not-allowed disabled:opacity-60" : "inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[#ef6f5e] px-3 text-sm font-semibold text-[#ef6f5e] transition hover:bg-[#f8e4df]"}
-                    >
-                      {!isPendingDeletion && <Trash2 size={16} aria-hidden="true" />}
-                      {isPendingDeletion ? (<span className="text-xs font-bold">
-                        Approve deletion
-                      </span>
-                      ) : (
-                        <span>Delete album</span>
-                      )}
-                    </button>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[#1f7a7a] px-3 text-xs font-semibold text-white shadow-sm">
-                        <ImagePlus size={16} aria-hidden="true" />
-                        {isUploading ? "Uploading..." : "Upload to album"}
-                        <input
-                          className="sr-only"
-                          type="file"
-                          multiple
-                          accept="image/*,video/*"
-                          disabled={isUploading}
-                          onChange={(event) => {
-                            void uploadAndProposeAdd(album.id, event.target.files);
-                            event.currentTarget.value = "";
-                          }}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => downloadAlbum(album)}
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[#d8d0c6] px-3 text-xs font-semibold"
-                      >
-                        <Download size={16} aria-hidden="true" />
-                        Download album
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => downloadAlbum(album, Array.from(selectedMediaIds))}
-                        disabled={!selectedCount}
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[#d8d0c6] px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Download size={16} aria-hidden="true" />
-                        Download selected {selectedCount ? `(${selectedCount})` : ""}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAlbumMediaSelection(album.id, items.map((item) => item.id))}
-                        disabled={!items.length || selectedCount === items.length}
-                        className="inline-flex h-10 items-center justify-center rounded-md border border-[#d8d0c6] px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        Select all
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAlbumMediaSelection(album.id, [])}
-                        disabled={!selectedCount}
-                        className="inline-flex h-10 items-center justify-center rounded-md border border-[#d8d0c6] px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        Clear
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void proposeChange(album.id, "remove", Array.from(selectedMediaIds))}
-                        disabled={!selectedCount || isBusy}
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[#ef6f5e] px-3 text-xs font-semibold text-[#9a3f34] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Trash2 size={15} aria-hidden="true" />
-                        Suggest remove {selectedCount ? `(${selectedCount})` : ""}
-                      </button>
-                    </div>
-                  </div>
-
+                  <AlbumActions title={album.title} actions={[
+                    { label: "Edit album", icon: Pencil, disabled: isBusy, onSelect: () => startAlbumEdit(album) },
+                    { label: isUploading ? "Uploading..." : "Add to album", icon: ImagePlus, disabled: isUploading || isBusy, onSelect: () => uploadInputs.current.get(album.id)?.click() },
+                    { label: "Download album", icon: Download, onSelect: () => downloadAlbum(album) },
+                    ...(detailAlbumId === album.id ? [
+                    { label: `Download selected${selectedCount ? ` (${selectedCount})` : ""}`, icon: Download, disabled: !selectedCount, onSelect: () => downloadAlbum(album, Array.from(selectedMediaIds)) },
+                    { label: "Select all", icon: Check, disabled: !items.length || selectedCount === items.length, onSelect: () => setAlbumMediaSelection(album.id, items.map((item) => item.id)) },
+                    { label: "Clear selection", icon: X, disabled: !selectedCount, onSelect: () => setAlbumMediaSelection(album.id, []) },
+                    { label: `Suggest remove${selectedCount ? ` (${selectedCount})` : ""}`, icon: Trash2, destructive: true, disabled: !selectedCount || isBusy, onSelect: () => { void proposeChange(album.id, "remove", Array.from(selectedMediaIds)); } },
+                    ] satisfies AlbumAction[] : []),
+                    { label: isPendingDeletion && hasCurrentUserApproved ? "Cancel deletion request" : isPendingDeletion ? "Approve deletion" : "Delete album", icon: Trash2, destructive: true, disabled: isBusy, onSelect: () => {
+                      if (isPendingDeletion && hasCurrentUserApproved) { void cancelDeleteRequest(album); }
+                      else { clearAlbumError(album.id); setConfirmingAlbumId(album.id); }
+                    } },
+                  ]} />
                 )}
+                <input ref={(node) => { if (node) uploadInputs.current.set(album.id, node); else uploadInputs.current.delete(album.id); }}
+                  className="sr-only" tabIndex={-1} aria-label={`Upload media to ${album.title}`} type="file" multiple accept="image/*,video/*" disabled={isUploading}
+                  onChange={(event) => { void uploadAndProposeAdd(album.id, event.target.files); event.currentTarget.value = ""; }} />
               </div>
 
+              {(!showingAlbumDetail || detailAlbumId !== album.id) && (
+                <button type="button" onClick={() => openAlbumDetail(album.id)} aria-label={`Open ${album.title}, ${items.length} media`} className="mt-3 flex w-full items-center gap-2 rounded-lg text-left md:hidden">
+                  {items.slice(0, 3).map((item) => <span key={item.id} className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#f4f1ec]"><MediaPreview item={item} /></span>)}
+                  {items.length > 3 && <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#f4f1ec] text-sm font-semibold text-[#5f666d]">+{items.length - 3}</span>}
+                  {!items.length && <span className="text-sm text-[#6b7177]">No photos yet ? Open album</span>}
+                  <ChevronRight size={18} className="ml-auto shrink-0 text-[#6b7177]" aria-hidden="true" />
+                </button>
+              )}
+              <div className={showingAlbumDetail && detailAlbumId === album.id ? "" : "hidden md:block"}>
+              {isPendingDeletion && <p className="mt-3 text-sm text-[#9a3f34]">{hasCurrentUserApproved ? "Pending deletion approval from your partner." : "Your partner has requested to delete this album."}</p>}
               {deleteError && confirmingAlbumId !== album.id && (
                 <p className="mt-4 rounded-md border border-[#f1c7be] bg-[#fff1ec] p-3 text-sm font-semibold text-[#9a3f34]">
                   {deleteError}
@@ -597,7 +553,7 @@ export function Albums({
                       return (
                         <div
                           key={request.id}
-                          className="flex flex-col gap-3 rounded-md border border-[#e6e0d8] bg-white p-3 md:flex-row md:items-center md:justify-between"
+                          className="flex min-w-0 flex-col gap-3 rounded-md border border-[#e6e0d8] bg-white p-3 xl:flex-row xl:items-center xl:justify-between"
                         >
                           <div className="min-w-0">
                             <p className="text-sm font-semibold">
@@ -607,13 +563,13 @@ export function Albums({
                               Proposed by {userName(request.proposedByUserId)}
                               {currentUserVote ? ` - You voted ${currentUserVote.value}` : ""}
                             </p>
-                            <div className="mt-3 flex flex-wrap gap-2">
+                            <div className="mt-3 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
                               {items.map((item) => (
                                 <button
                                   type="button"
                                   key={item.id}
                                   onClick={() => openPendingPreview(request, item.id)}
-                                  className="group relative h-20 w-20 overflow-hidden rounded-md bg-[#f4f1ec] text-left ring-offset-2 ring-offset-white transition hover:ring-2 hover:ring-[#1f7a7a]"
+                                  className="group relative aspect-square w-full min-w-0 overflow-hidden sm:h-20 sm:w-20 rounded-md bg-[#f4f1ec] text-left ring-offset-2 ring-offset-white transition hover:ring-2 hover:ring-[#1f7a7a]"
                                   title={item.title}
                                 >
                                   <MediaPreview item={item} />
@@ -670,14 +626,14 @@ export function Albums({
                 mediaItems={items}
                 onOpenMedia={(mediaId) => openPreview(album.id, mediaId)}
                 selectedMediaIds={selectedMediaIds}
-                onToggleMedia={(mediaId) => toggleAlbumMediaSelection(album.id, mediaId)}
+                onToggleMedia={detailAlbumId === album.id ? (mediaId) => toggleAlbumMediaSelection(album.id, mediaId) : undefined}
               />
               {!items.length && (
                 <div className="mt-5 rounded-md border border-dashed border-[#d8d0c6] bg-[#fbfaf8] p-6 text-center text-sm font-medium text-[#6b7177]">
                   No approved media in this album yet.
                 </div>
               )}
-              {availableForAlbum.length > 0 && (
+              {detailAlbumId === album.id && availableForAlbum.length > 0 && (
                 <div className="mt-5 border-t border-[#e6e0d8] pt-5">
                   <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                     <div>
@@ -703,6 +659,7 @@ export function Albums({
                   />
                 </div>
               )}
+              </div>
             </section>
           );
         })}
@@ -727,7 +684,7 @@ export function Albums({
                 type="button"
                 title="Close"
                 onClick={() => setConfirmingAlbumId(null)}
-                className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-[#f4f1ec]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-[#f4f1ec]"
               >
                 <X size={18} aria-hidden="true" />
               </button>
@@ -776,10 +733,10 @@ export function Albums({
           onClick={closePreview}
         >
           <div
-            className="relative grid max-h-[92vh] w-full max-w-6xl overflow-hidden rounded-md bg-white shadow-2xl lg:grid-cols-[minmax(0,1fr)_340px]"
+            className="media-preview-dialog relative grid max-h-[92vh] w-full max-w-6xl overflow-hidden rounded-md bg-white shadow-2xl lg:grid-cols-[minmax(0,1fr)_340px]"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="relative flex min-h-[320px] items-center justify-center bg-[#111] lg:h-[min(72vh,720px)]">
+            <SwipePreview onPrevious={showPreviousPreview} onNext={showNextPreview} onClose={closePreview}>
               <MediaPreview item={previewMedia} fit="contain" className="max-h-[92vh]" />
               {canNavigatePreview && (
                 <>
@@ -801,12 +758,12 @@ export function Albums({
                   </button>
                 </>
               )}
-            </div>
+            </SwipePreview>
 
-            <aside className="flex min-h-0 flex-col border-l border-[#e6e0d8]">
-              <header className="flex items-center justify-between border-b border-[#e6e0d8] p-4">
+            <aside className="preview-details flex min-h-0 flex-col border-l border-[#e6e0d8]">
+              <header className="flex items-center justify-between gap-3 border-b border-[#e6e0d8] p-4">
                 <div>
-                  <h4 className="font-semibold">{previewMedia.title}</h4>
+                  <h4 className="break-words font-semibold">{previewMedia.title}</h4>
                   <p className="mt-1 flex items-center gap-1 text-sm text-[#6b7177]">
                     <CalendarDays size={14} aria-hidden="true" />
                     {formatDate(previewMedia.capturedAt)}
@@ -816,7 +773,7 @@ export function Albums({
                   type="button"
                   onClick={closePreview}
                   title="Close media viewer"
-                  className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-[#f4f1ec]"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-[#f4f1ec]"
                 >
                   <X size={18} aria-hidden="true" />
                 </button>
@@ -855,7 +812,7 @@ export function Albums({
                                 alt={author.name}
                                 width={34}
                                 height={34}
-                                className="h-[34px] w-[34px] rounded-full object-cover"
+                                className="h-[34px] w-[34px] shrink-0 rounded-full object-cover"
                               />
                             ) : (
                               <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[#ef6f5e] text-sm font-bold text-white">

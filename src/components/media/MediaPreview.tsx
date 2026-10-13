@@ -28,6 +28,7 @@ export function MediaPreview({
       <video
         src={previewUrl}
         className={cn("h-full w-full", fit === "cover" ? "object-cover" : "object-contain", className)}
+        playsInline
         controls={fit === "contain"}
         muted
         preload={fit === "cover" ? "metadata" : "auto"}

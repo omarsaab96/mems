@@ -22,7 +22,7 @@ export function Dashboard({
 }) {
   return (
     <div className="space-y-6 max-[1300px]:space-y-5">
-      <div className="grid gap-4 md:grid-cols-4 max-[1300px]:gap-3">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4 max-[1300px]:gap-3">
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (

@@ -15,7 +15,7 @@ export function MediaMosaic({
   onToggleMedia?: (mediaId: string) => void;
 }) {
   return (
-    <div className="relative mt-5 flex flex-wrap gap-2 max-[1300px]:mt-4">
+    <div className="relative mt-4 grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
       {mediaItems.map((item) => {
         const isSelected = selectedMediaIds?.has(item.id) ?? false;
 
@@ -23,13 +23,18 @@ export function MediaMosaic({
           <div
             key={item.id}
             className={cn(
-              "group relative h-32 w-32 shrink-0 cursor-grab overflow-hidden rounded-md bg-[#f4f1ec] ring-offset-2 ring-offset-white active:cursor-grabbing max-[1300px]:h-28 max-[1300px]:w-28",
+              "group relative aspect-square min-w-0 overflow-hidden rounded-xl bg-[#f4f1ec] ring-offset-2 ring-offset-white",
               isSelected && "ring-2 ring-[#1f7a7a]",
             )}
           >
             <button
               type="button"
-              onClick={() => onOpenMedia?.(item.id)}
+              aria-label={onOpenMedia ? `Open ${item.title}` : `Select ${item.title}`}
+              disabled={!onOpenMedia && !onToggleMedia}
+              onClick={() => {
+                if (onOpenMedia) onOpenMedia(item.id);
+                else onToggleMedia?.(item.id);
+              }}
               className={cn("absolute inset-0 text-left", onOpenMedia && "transition hover:opacity-90")}
             >
               <MediaPreview item={item} fit="cover" />
@@ -38,7 +43,7 @@ export function MediaMosaic({
                   <Play size={10} fill="currentColor" aria-hidden="true" />
                 </div>
               )}
-              {isSelected && (
+              {isSelected && !onToggleMedia && (
                 <div className="absolute left-1 top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-[#1f7a7a] text-white shadow-sm">
                   <Check size={16} aria-hidden="true" />
                 </div>
@@ -48,13 +53,15 @@ export function MediaMosaic({
             {onToggleMedia && (
               <button
                 type="button"
+                aria-label={`${isSelected ? "Unselect" : "Select"} ${item.title}`}
+                aria-pressed={isSelected}
                 title={isSelected ? "Unselect media" : "Select media"}
                 onClick={(event) => {
                   event.stopPropagation();
                   onToggleMedia(item.id);
                 }}
                 className={cn(
-                  "absolute left-1 top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-white/35 bg-black/45 text-white shadow-sm backdrop-blur transition hover:bg-black/60",
+                  "media-select-control absolute left-1 top-1 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/35 bg-black/45 text-white shadow-sm backdrop-blur transition hover:bg-black/60",
                   isSelected && "border-[#1f7a7a] bg-[#1f7a7a]",
                 )}
               >

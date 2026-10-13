@@ -31,6 +31,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type SetStateAction,
 } from "react";
+import { SwipePreview } from "@/components/media/SwipePreview";
+import { AlbumActions } from "@/components/albums/AlbumActions";
 import { MediaPreview } from "@/components/media/MediaPreview";
 import {
   type Media,
@@ -508,7 +510,7 @@ export function MediaVoting({
         return new Set(sourceItems.slice(start, end + 1).map((mediaItem) => mediaItem.id));
       }
 
-      if (event.ctrlKey || event.metaKey) {
+      if (event.ctrlKey || event.metaKey || window.matchMedia("(pointer: coarse)").matches) {
         const next = new Set(current);
         if (next.has(item.id)) {
           next.delete(item.id);
@@ -610,7 +612,7 @@ export function MediaVoting({
     sourceId: string,
     sourceItems: Media[],
   ) {
-    if (event.button !== 0) return;
+    if (event.pointerType === "touch" || event.button !== 0) return;
     if ((event.target as Element).closest("[data-grid-action='true']")) return;
 
     const mediaCard = (event.target as Element).closest("[data-media-id]");
@@ -762,6 +764,7 @@ export function MediaVoting({
       >
         <button
           type="button"
+          aria-label={`Select ${item.title}`}
           onClick={(event) => handleMediaSelect(event, item, sourceId, sourceItems, index)}
           onDoubleClick={() => openMediaPreview(item.id, sourceId)}
           className="absolute inset-0 text-left"
@@ -770,11 +773,11 @@ export function MediaVoting({
           {item.type === "video" && (
             <div className="absolute left-[50%] top-[50%] -translate-x-1/2 -translate-y-1/2 flex items-center gap-1 justify-center p-2 rounded-full bg-black/55 text-white">
               <Play size={10} fill="currentColor" aria-hidden="true" />
-              <span className="text-[10px] whitespace-nowrap">Double click to play</span>
+              <span className="text-[10px] whitespace-nowrap">Open to play</span>
             </div>
           )}
           {isSelected && (
-            <div className="absolute left-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-[#1f7a7a] text-white shadow-sm">
+            <div className="media-selection-indicator absolute left-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-[#1f7a7a] text-white shadow-sm">
               <Check size={16} aria-hidden="true" />
             </div>
           )}
@@ -796,7 +799,8 @@ export function MediaVoting({
           </div>
         )}
 
-        <div className="absolute right-3 top-3 z-20 flex gap-2">
+        <div className="media-card-actions absolute right-3 top-3 z-20 flex gap-2">
+          <button type="button" aria-label={`Open ${item.title}`} onClick={() => openMediaPreview(item.id, sourceId)} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white lg:hidden"><Play size={16} aria-hidden="true" /></button>
           {sourceId !== "tray" && (
             <button
               type="button"
@@ -869,7 +873,7 @@ export function MediaVoting({
       {isUploadDragActive && (
         <div className="pointer-events-none fixed inset-x-4 bottom-6 top-6 z-30 flex items-center justify-center rounded-md border-2 border-dashed border-[#1f7a7a] bg-[#e3f1ed]/82 text-center shadow-2xl shadow-[#202124]/18 backdrop-blur-sm">
           <div className="rounded-md px-5 py-4">
-            <ImagePlus className="mx-auto text-[#1f7a7a]" size={34} aria-hidden="true" />
+            <ImagePlus className="media-empty-icon mx-auto text-[#1f7a7a]" size={34} aria-hidden="true" />
             <p className="mt-3 text-lg font-semibold text-[#202124]">Drop media to upload</p>
             <p className="mt-1 text-sm text-[#6b7177]">Images and videos will appear in the tray.</p>
           </div>
@@ -897,9 +901,9 @@ export function MediaVoting({
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-[#d8d0c6] bg-white px-4 text-sm font-semibold text-[#202124] shadow-sm transition hover:bg-[#f4f1ec] max-[1300px]:h-10 max-[1300px]:px-3"
               >
                 <FolderPlus size={17} aria-hidden="true" />
-                Add folder
+                New folder
               </button>
-              <label className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#1f7a7a] px-4 text-sm font-semibold text-white shadow-sm max-[1300px]:h-10 max-[1300px]:px-3">
+              <label className="hidden lg:inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#1f7a7a] px-4 text-sm font-semibold text-white shadow-sm max-[1300px]:h-10 max-[1300px]:px-3">
                 <Upload size={17} aria-hidden="true" />
                 Upload media
                 <input
@@ -928,7 +932,7 @@ export function MediaVoting({
           {!voteSessions.length && (
             <div className="flex min-h-[420px] items-center justify-center rounded-md border border-dashed border-[#d8d0c6] bg-white p-8 text-center">
               <div>
-                <ImagePlus className="mx-auto text-[#ef6f5e]" size={34} aria-hidden="true" />
+                <ImagePlus className="media-empty-icon mx-auto text-[#ef6f5e]" size={34} aria-hidden="true" />
                 <h3 className="mt-4 text-xl font-semibold">
                   {unsortedMedia.length
                     ? "Create a folder to sort uploaded media"
@@ -972,9 +976,9 @@ export function MediaVoting({
                   isActive ? "border-[#e6e0d8]" : "border-[#e6e0d8]",
                 )}
               >
-                <header className="flex flex-col gap-4 md:flex-row md:items-top md:justify-between">
-                  <div>
-                    <div className="flex items-center gap-2">
+                <header className="flex min-w-0 items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-2">
                       {renamingSessionId === session.id ? (
                         <input
                           value={renameDraft}
@@ -991,63 +995,27 @@ export function MediaVoting({
                             }
                           }}
                           autoFocus
-                          className="min-w-0 rounded-md border border-[#1f7a7a] bg-white px-2 py-1 text-xl font-semibold tracking-normal outline-none max-[1300px]:text-lg"
+                          className="w-full min-w-0 rounded-md border border-[#1f7a7a] bg-white px-2 py-1 text-xl font-semibold tracking-normal outline-none max-[1300px]:text-lg"
                           aria-label="Folder name"
                         />
                       ) : (
-                        <h3 className="text-xl font-semibold tracking-normal max-[1300px]:text-lg">{session.title}</h3>
+                        <h3 className="min-w-0 break-words text-xl font-semibold tracking-normal max-[1300px]:text-lg">{session.title}</h3>
                       )}
-                      <button
-                        type="button"
-                        title="Rename folder"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          startRename(session);
-                        }}
-                        className="flex h-8 w-8 items-center justify-center rounded-md text-[#5f666d] transition hover:bg-[#f4f1ec] hover:text-[#202124]"
-                      >
-                        <Pencil size={15} aria-hidden="true" />
-                      </button>
+
                     </div>
                     <p className="mt-1 text-sm text-[#6b7177]">
                       {items.length} media · Drop selected media here
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        handleAlbumButtonClick(session, items);
-                      }}
-                      disabled={isValidatingAlbum}
-                      className={cn(
-                        "inline-flex h-10 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60",
-                        albumConfirmationTimer
-                          ? "animate-pulse bg-[#1f7a7a] shadow-lg shadow-[#1f7a7a]/25"
-                          : "bg-[#ef6f5e]",
-                      )}
-                    >
-                      <Album size={16} aria-hidden="true" />
-                      {isValidatingAlbum
-                        ? "Validating..."
-                        : albumConfirmationTimer
-                          ? `Confirm ${albumConfirmationTimer}`
-                          : "Create album"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        removeVoteSession(session.id);
-                      }}
-                      className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[#d8d0c6] px-3 text-sm font-semibold text-[#9a3f34]"
-                    >
-                      <Trash2 size={16} aria-hidden="true" />
-                      Remove folder
-                    </button>
+                  <div className="shrink-0" onClick={(event) => event.stopPropagation()}>
+                    <AlbumActions title={session.title} actions={[
+                      { label: "Edit folder", icon: Pencil, onSelect: () => startRename(session) },
+                      { label: isValidatingAlbum ? "Validating..." : albumConfirmationTimer ? `Confirm album (${albumConfirmationTimer}s)` : "Create album", icon: Album, disabled: isValidatingAlbum, onSelect: () => handleAlbumButtonClick(session, items) },
+                      { label: "Remove folder", icon: Trash2, destructive: true, onSelect: () => removeVoteSession(session.id) },
+                    ]} />
                   </div>
                 </header>
+                {(isValidatingAlbum || albumConfirmationTimer) && <p role="status" className="mt-2 text-sm font-semibold text-[#1f7a7a]">{isValidatingAlbum ? "Checking partner votes..." : `Ready to create. Open folder actions to confirm (${albumConfirmationTimer}s).`}</p>}
 
                 {albumValidationMessage && (
                   <p className="absolute right-5 top-20 z-30 max-w-sm rounded-md border border-[#ead19b] bg-[#fff8e6] p-3 text-sm font-semibold text-[#8a650e] shadow-lg">
@@ -1121,7 +1089,7 @@ export function MediaVoting({
             onDragLeave={(event) => handleDragLeave(event, "tray")}
             onDrop={dropIntoTray}
             className={cn(
-              "flex h-[calc(100vh-2.5rem)] min-h-[420px] min-w-0 flex-col overflow-hidden rounded-md border bg-white/96 shadow-sm transition lg:h-[calc(100vh-4rem)] lg:sticky lg:top-8 max-[1300px]:min-h-[360px] max-[1300px]:lg:top-5",
+              "media-tray flex h-[calc(100vh-2.5rem)] min-h-[420px] min-w-0 flex-col overflow-hidden rounded-md border bg-white/96 shadow-sm transition lg:h-[calc(100vh-4rem)] lg:sticky lg:top-8 max-[1300px]:min-h-[360px] max-[1300px]:lg:top-5",
               "border-[#d8d0c6]",
             )}
           >
@@ -1188,7 +1156,7 @@ export function MediaVoting({
       </div>
 
       {hasSelection && (
-        <div className="fixed bottom-5 left-1/2 z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 rounded-md border border-[#d8d0c6] bg-white/96 p-3 shadow-2xl shadow-[#202124]/18 backdrop-blur">
+        <div className="media-selection-bar fixed bottom-5 left-1/2 z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 rounded-md border border-[#d8d0c6] bg-white/96 p-3 shadow-2xl shadow-[#202124]/18 backdrop-blur">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <CheckSquare size={16} className="text-[#1f7a7a]" aria-hidden="true" />
@@ -1202,6 +1170,16 @@ export function MediaVoting({
               </button>
             </div>
             <div className="flex flex-wrap gap-2">
+              <select aria-label="Move selected media" value="" className="max-w-full rounded-md border border-[#d8d0c6] bg-white px-2 py-2 text-sm" onChange={(event) => {
+                const ids = Array.from(selectedMediaIds);
+                if (event.target.value === "tray") removeMediaFromVoteSessions(ids);
+                else if (event.target.value) assignMediaToSessionBatch(ids, event.target.value);
+                setSelectedMediaIds(new Set());
+              }}>
+                <option value="" disabled>Move to?</option>
+                <option value="tray">Media tray</option>
+                {voteSessions.map((session) => <option key={session.id} value={session.id}>{session.title}</option>)}
+              </select>
               <button
                 type="button"
                 onClick={() => selectedMediaIds.forEach((mediaId) => vote(mediaId, "keep"))}
@@ -1266,10 +1244,10 @@ export function MediaVoting({
           onClick={() => setSelectedMediaId(null)}
         >
           <div
-            className="relative grid max-h-[92vh] w-full max-w-6xl overflow-hidden rounded-md bg-white shadow-2xl lg:grid-cols-[minmax(0,1fr)_390px]"
+            className="media-preview-dialog relative grid max-h-[92vh] w-full max-w-6xl overflow-hidden rounded-md bg-white shadow-2xl lg:grid-cols-[minmax(0,1fr)_390px]"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="relative flex min-h-[320px] items-center justify-center bg-[#111] lg:h-[min(72vh,720px)]">
+            <SwipePreview onPrevious={showPreviousPreview} onNext={showNextPreview} onClose={() => setSelectedMediaId(null)}>
               <MediaPreview item={selectedMedia} fit="contain" className="max-h-[92vh]" />
               {canNavigatePreview && (
                 <>
@@ -1291,9 +1269,9 @@ export function MediaVoting({
                   </button>
                 </>
               )}
-            </div>
+            </SwipePreview>
 
-            <aside className="flex min-h-0 flex-col border-l border-[#e6e0d8]">
+            <aside className="preview-details flex min-h-0 flex-col border-l border-[#e6e0d8]">
               <header className="flex items-center justify-between border-b border-[#e6e0d8] p-4">
                 <div>
                   <h4 className="font-semibold">{selectedMedia.title}</h4>
