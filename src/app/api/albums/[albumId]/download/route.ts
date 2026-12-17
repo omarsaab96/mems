@@ -1,10 +1,9 @@
 import { ZipArchive } from "archiver";
-import { createReadStream } from "fs";
 import path from "path";
 import { PassThrough, Readable } from "stream";
 import { connectDb } from "@/lib/db";
 import { requireAuthContext, unauthorizedResponse } from "@/lib/auth";
-import { getStoredMediaFilePath, readStoredMediaFile } from "@/lib/media-storage";
+import { openStoredMediaFile } from "@/lib/media-storage";
 import { AlbumModel, MediaModel } from "@/lib/models";
 
 export const runtime = "nodejs";
@@ -101,12 +100,11 @@ export async function GET(
         return Response.json({ error: "Selected media file is not downloadable" }, { status: 404 });
       }
 
-      const file = await readStoredMediaFile(media.storageKey);
-      return new Response(new Uint8Array(file.buffer), {
+      const file = await openStoredMediaFile(media.storageKey, null, false, request.signal);
+      return new Response(file.body, {
         headers: {
           "Content-Disposition": contentDisposition(mediaFileName(media, 0)),
-          "Content-Length": String(file.contentLength),
-          "Content-Type": file.contentType,
+          ...file.headers,
         },
       });
     }
@@ -119,27 +117,32 @@ export async function GET(
     });
     archive.pipe(stream);
 
-    void Promise.all(
-      orderedMedia
-        .filter((media) => Boolean(media.storageKey))
-        .map(async (media, index) => {
-          const filePath = await getStoredMediaFilePath(String(media.storageKey));
-          return { filePath, index, media };
-        }),
-    ).then((files) => {
+    void (async () => {
       const usedZipNames = new Set<string>();
-      files.forEach(({ filePath, media, index }) => {
+      for (const [index, media] of orderedMedia.entries()) {
+        if (!media.storageKey) continue;
+        // Fetch only when archiver is ready for the next entry.
         let fileName = mediaFileName(media, index);
         if (usedZipNames.has(fileName)) {
           const extension = path.extname(fileName);
-          const baseName = fileName.slice(0, fileName.length - extension.length);
-          fileName = `${baseName}-${index + 1}${extension}`;
+          fileName = `${fileName.slice(0, fileName.length - extension.length)}-${index + 1}${extension}`;
         }
         usedZipNames.add(fileName);
-        archive.append(createReadStream(filePath), { name: fileName });
-      });
-      void archive.finalize();
-    }).catch((error) => archive.destroy(error));
+        const file = await openStoredMediaFile(media.storageKey, null, false, request.signal);
+        if (!file.body) throw new Error("Media has no body");
+        await new Promise<void>((resolve, reject) => {
+          const onEntry = () => { archive.off("error", onError); resolve(); };
+          const onError = (error: Error) => { archive.off("entry", onEntry); reject(error); };
+          archive.once("entry", onEntry);
+          archive.once("error", onError);
+          const source = Readable.fromWeb(file.body as import("stream/web").ReadableStream);
+          source.once("error", (error) => archive.destroy(error));
+          archive.append(source, { name: fileName });
+        });
+      }
+      await archive.finalize();
+    })().catch((error) => { archive.destroy(error); stream.destroy(error); });
+    request.signal.addEventListener("abort", () => { archive.abort(); stream.destroy(); }, { once: true });
 
     return new Response(Readable.toWeb(stream) as ReadableStream, {
       headers: {

@@ -48,7 +48,7 @@ export type UploadTask = {
   type: MediaType;
   previewUrl: string;
   progress: number;
-  status: "uploading" | "processing" | "done" | "error";
+  status: "queued" | "uploading" | "processing" | "done" | "error";
   error?: string;
 };
 

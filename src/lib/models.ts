@@ -55,6 +55,11 @@ const mediaSchema = new Schema(
   timestamps,
 );
 
+mediaSchema.index({ coupleId: 1, storageKey: 1 });
+mediaSchema.index({ coupleId: 1, thumbnailStorageKey: 1 });
+mediaSchema.index({ coupleId: 1, _id: -1 });
+coupleSchema.index({ partnerIds: 1, createdAt: -1 });
+
 const voteSessionSchema = new Schema(
   {
     coupleId: { type: Schema.Types.ObjectId, ref: "Couple", required: true },

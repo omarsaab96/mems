@@ -1,4 +1,5 @@
 import { connectDb } from "@/lib/db";
+import { isValidObjectId } from "mongoose";
 import type { Types } from "mongoose";
 import { serializeMedia } from "@/lib/api-serializers";
 import { requireAuthContext, unauthorizedResponse } from "@/lib/auth";
@@ -58,14 +59,15 @@ export async function POST(request: Request) {
     const formData = await request.formData();
     const files = formData.getAll("files").filter((item): item is File => item instanceof File);
 
-    const mediaInput = await Promise.all(
-      files.map(async (file) => {
+    const mediaInput = [];
+    for (const file of files) {
         const metadata = inferUploadMetadata(file.name);
         const modifiedAt = file.lastModified ? toIsoDate(file.lastModified) : "";
         const storedFile = await saveUploadedMediaFile(file, String(coupleId));
         uploadedStorageKeys.push(storedFile.storageKey);
+        if (storedFile.thumbnailStorageKey) uploadedStorageKeys.push(storedFile.thumbnailStorageKey);
 
-        return {
+        mediaInput.push({
           coupleId,
           uploadedByUserId: userId,
           type: file.type.startsWith("video") ? "video" : "photo",
@@ -77,9 +79,8 @@ export async function POST(request: Request) {
           capturedAt: metadata.capturedAt || modifiedAt || new Date().toISOString(),
           location: metadata.location,
           status: "in_review",
-        };
-      }),
-    );
+        });
+    }
 
     const media = mediaInput.length ? await MediaModel.insertMany(mediaInput) : [];
     const mediaRecords = media as MediaDocumentRecord[];
@@ -88,11 +89,32 @@ export async function POST(request: Request) {
       media: mediaRecords.map((item) => serializeMedia((item.toObject?.() ?? item) as SerializableRecord)),
     });
   } catch (error) {
-    await Promise.all(uploadedStorageKeys.map(deleteStoredMediaFile));
+    await Promise.allSettled(uploadedStorageKeys.map(deleteStoredMediaFile));
     if (error instanceof Error && error.message === "Unauthorized") return unauthorizedResponse();
     return Response.json(
       { error: error instanceof Error ? error.message : "Failed to upload media" },
       { status: 500 },
     );
+  }
+}
+
+// Bounded pages; visible galleries can request a batch of IDs without loading a whole folder.
+export async function GET(request: Request) {
+  try {
+    const { coupleId } = await requireAuthContext();
+    const query = new URL(request.url).searchParams;
+    const limit = Math.max(1, Math.min(64, Math.floor(Number(query.get("limit")) || 48)));
+    const ids = query.get("ids")?.split(",").filter(Boolean);
+    const cursor = query.get("cursor");
+    if ((ids && (ids.length > 64 || ids.some((id) => !isValidObjectId(id)))) || (cursor && !isValidObjectId(cursor))) {
+      return Response.json({ error: "Invalid media page" }, { status: 400 });
+    }
+    const records = await MediaModel.find({ coupleId, ...(ids ? { _id: { $in: ids } } : cursor ? { _id: { $lt: cursor } } : {}) })
+      .sort({ _id: -1 }).limit(ids ? ids.length : limit + 1).lean();
+    const page = ids ? records : records.slice(0, limit);
+    return Response.json({ media: page.map(serializeMedia), nextCursor: !ids && records.length > limit ? String(page[page.length - 1]._id) : null }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    if (error instanceof Error && error.message === "Unauthorized") return unauthorizedResponse();
+    return Response.json({ error: "Failed to load media page" }, { status: 500 });
   }
 }

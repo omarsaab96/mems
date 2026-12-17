@@ -106,7 +106,7 @@ export async function clearSession() {
   cookieStore.delete(SESSION_COOKIE);
 }
 
-export async function getAuthContext(): Promise<AuthContext | null> {
+export async function getAuthContext(refreshSession = true): Promise<AuthContext | null> {
   await connectDb();
 
   const cookieStore = await cookies();
@@ -127,19 +127,22 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     return null;
   }
 
-  const couple = await findActiveCoupleForUser(user._id);
+  const couple = refreshSession ? await findActiveCoupleForUser(user._id) : await CoupleModel.findOne({ partnerIds: user._id, "partnerIds.1": { $exists: true } }).sort({ createdAt: -1 });
 
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  session.expiresAt = expiresAt;
-  session.lastSeenAt = new Date();
-  await session.save();
-  cookieStore.set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    expires: expiresAt,
-  });
+  if (refreshSession && Date.now() - (session.lastSeenAt?.getTime() || 0) > 60000) {
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+    session.expiresAt = expiresAt;
+    session.lastSeenAt = new Date();
+    await session.save();
+    cookieStore.set(SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      expires: expiresAt,
+    });
+
+  }
 
   return {
     userId: user._id,
@@ -147,16 +150,16 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   };
 }
 
-export async function requireUserContext() {
-  const context = await getAuthContext();
+export async function requireUserContext(refreshSession = true) {
+  const context = await getAuthContext(refreshSession);
   if (!context) {
     throw new Error("Unauthorized");
   }
   return context;
 }
 
-export async function requireAuthContext() {
-  const context = await requireUserContext();
+export async function requireAuthContext(refreshSession = true) {
+  const context = await requireUserContext(refreshSession);
   if (!context.coupleId) {
     throw new Error("OnboardingRequired");
   }

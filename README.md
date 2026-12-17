@@ -162,3 +162,50 @@ For "everything a couple needs," later entities could include:
 - `PrivateNote`
 - `Invitation`
 - `Notification`
+
+## DigitalOcean Spaces media storage
+
+Set these server environment variables (see `.env.example`) and restart the app:
+
+```dotenv
+MEDIA_STORAGE_PROVIDER=spaces
+SPACES_ENDPOINT=https://nyc3.digitaloceanspaces.com
+SPACES_BUCKET=your-space-name
+SPACES_PREFIX=persistent/mems/media
+SPACES_ACCESS_KEY_ID=your-spaces-access-key
+SPACES_SECRET_ACCESS_KEY=your-spaces-secret-key
+```
+
+Use the regional origin endpoint for your Space. Grant the Spaces key read, write,
+and delete access to this bucket. Keep credentials server-side and the bucket private.
+Originals and thumbnails use the same couple-specific object keys as local storage.
+The app authenticates media requests before fetching private objects from Spaces;
+no public bucket or CORS configuration is required.
+
+New uploads go to Spaces when enabled. Existing local files remain readable as a
+fallback when an object is absent from Spaces. To migrate existing files, upload the
+contents of `MEDIA_STORAGE_DIR` to the configured `SPACES_PREFIX` folder (or bucket root if empty), preserving all relative paths
+(including thumbnails). Keep local files until the migration has been verified.
+MongoDB records and media URLs do not need changes. Switching back to `local`
+requires local copies of any files uploaded while Spaces was enabled.
+
+Video thumbnails use the bundled `ffmpeg-static` binary and temporary disk space.
+Media and album ZIP downloads stream without buffering full originals; video reads
+support byte ranges. All access stays authenticated.
+
+Run `npm run media:ensure-indexes` when upgrading an existing database. Run
+`npm run media:backfill-thumbnails` to generate missing photo/video previews in local
+storage or Spaces. The backfill uses two workers and preserves originals.
+
+Galleries virtualize rows instead of accumulating tiles. The workspace contains a
+lightweight media catalog for counts and sorting; full records are fetched as visible
+previews need them, in batches of up to 48 (two requests at a time). The client cache
+retains up to 512 inactive/active records, except where mounted subscribers need more.
+`GET /api/media?limit=48&cursor=<id>` also supports cursor pagination.
+
+Validation: `npm run test:media`, `npm run lint`, and `npm run build`.
+For authenticated API smoke checks against a running local production server, set
+`MEDIA_TEST_ORIGIN=http://localhost:3107` and run `node scripts/check-media-api.mjs`.
+The script creates a temporary local session and removes it when finished.
+
+Configuration follows [DigitalOcean's AWS SDK guide](https://docs.digitalocean.com/products/spaces/reference/aws-sdks/).

@@ -2,17 +2,20 @@
 
 import {
   Album,
-  AlertTriangle,
   CalendarDays,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
-  CheckSquare,
   FolderPlus,
+  FolderInput,
+  ChevronDown,
   ImagePlus,
+  Images,
+  LayoutGrid,
+  Video,
   Pencil,
   MessageCircle,
-  Play,
   Plus,
   Trash2,
   Upload,
@@ -22,6 +25,7 @@ import {
 import Image from "next/image";
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -31,6 +35,9 @@ import {
   type PointerEvent as ReactPointerEvent,
   type SetStateAction,
 } from "react";
+import { MediaCard, type MediaCardHandlers } from "@/components/media/MediaCard";
+import { VirtualMediaGrid } from "@/components/media/VirtualMediaGrid";
+import { SelectionIsland } from "@/components/media/SelectionIsland";
 import { SwipePreview } from "@/components/media/SwipePreview";
 import { AlbumActions } from "@/components/albums/AlbumActions";
 import { MediaPreview } from "@/components/media/MediaPreview";
@@ -42,6 +49,7 @@ import {
   type VoteSession,
   type VoteValue,
 } from "@/lib/entities";
+import { validateFolderMedia } from "@/lib/album-validation.mjs";
 import { cn, formatDate } from "@/lib/utils";
 
 type SelectionBox = {
@@ -58,17 +66,16 @@ type PreviewContext = {
 
 type AlbumValidationStatus = "keep" | "delete" | "conflict";
 
-const largeMediaRenderLimit = 96;
 
 export function MediaVoting({
   currentUserId,
   allMedia,
   users,
   voteSessions,
-  activeSessionId,
   setActiveSessionId,
   unsortedMedia,
   uploadTasks,
+  dismissUploadTask,
   isUploadDragActive,
   comments,
   commentDrafts,
@@ -94,6 +101,7 @@ export function MediaVoting({
   setActiveSessionId: (sessionId: string) => void;
   unsortedMedia: Media[];
   uploadTasks: UploadTask[];
+  dismissUploadTask: (id: string) => void;
   isUploadDragActive: boolean;
   comments: MediaComment[];
   commentDrafts: Record<string, string>;
@@ -110,28 +118,54 @@ export function MediaVoting({
   onUpload: (files: FileList | null) => void;
   partnerUserIds: string[];
 }) {
+  const [requestedDetailSessionId, setDetailSessionId] = useState<
+    string | null
+  >(null);
+  const detailSessionId = voteSessions.some(
+    (session) => session.id === requestedDetailSessionId,
+  )
+    ? requestedDetailSessionId
+    : null;
+  const [trayFilter, setTrayFilter] = useState<"all" | "photo" | "video">(
+    "all",
+  );
   const [selectedMediaId, setSelectedMediaId] = useState<string | null>(null);
-  const [previewContext, setPreviewContext] = useState<PreviewContext>({ sourceId: "tray" });
-  const [selectedMediaIds, setSelectedMediaIds] = useState<Set<string>>(new Set());
+  const [previewContext, setPreviewContext] = useState<PreviewContext>({
+    sourceId: "tray",
+  });
+  const [selectedMediaIds, setSelectedMediaIds] = useState<Set<string>>(
+    new Set(),
+  );
   const [lastSelectionContext, setLastSelectionContext] = useState<{
     sourceId: string;
     index: number;
   } | null>(null);
   const [isMediaDragging, setIsMediaDragging] = useState(false);
   const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null);
-  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(
+    null,
+  );
   const [renameDraft, setRenameDraft] = useState("");
-  const [validatingAlbumSessionIds, setValidatingAlbumSessionIds] = useState<Record<string, boolean>>({});
+  const [validatingAlbumSessionIds, setValidatingAlbumSessionIds] = useState<
+    Record<string, boolean>
+  >({});
   const [albumValidationStamps, setAlbumValidationStamps] = useState<
     Record<string, Record<string, AlbumValidationStatus>>
   >({});
-  const [albumValidationMessages, setAlbumValidationMessages] = useState<Record<string, string>>({});
-  const [albumConfirmationTimers, setAlbumConfirmationTimers] = useState<Record<string, number>>({});
-  const [confirmingAlbumSessionId, setConfirmingAlbumSessionId] = useState<string | null>(null);
-  const [visibleMediaLimits, setVisibleMediaLimits] = useState<Record<string, number>>({});
-  const selectedMedia = allMedia.find((item) => item.id === selectedMediaId) ?? null;
+  const [albumValidationMessages, setAlbumValidationMessages] = useState<
+    Record<string, string>
+  >({});
+  const [albumConfirmationTimers, setAlbumConfirmationTimers] = useState<
+    Record<string, number>
+  >({});
+  const [confirmingAlbumSessionId, setConfirmingAlbumSessionId] = useState<
+    string | null
+  >(null);
+  const selectedMedia =
+    allMedia.find((item) => item.id === selectedMediaId) ?? null;
   const confirmingAlbumSession =
-    voteSessions.find((session) => session.id === confirmingAlbumSessionId) ?? null;
+    voteSessions.find((session) => session.id === confirmingAlbumSessionId) ??
+    null;
   const mediaById = useMemo(
     () => new Map(allMedia.map((item) => [item.id, item])),
     [allMedia],
@@ -155,7 +189,9 @@ export function MediaVoting({
     const grouped = new Map<string, MediaComment[]>();
 
     comments.forEach((comment) => {
-      grouped.set(comment.mediaId, [...(grouped.get(comment.mediaId) ?? []), comment]);
+      const existing = grouped.get(comment.mediaId);
+      if (existing) existing.push(comment);
+      else grouped.set(comment.mediaId, [comment]);
     });
 
     return grouped;
@@ -163,7 +199,9 @@ export function MediaVoting({
   const selectedCounts = selectedMedia
     ? (voteCountsByMediaId.get(selectedMedia.id) ?? { keep: 0, delete: 0 })
     : { keep: 0, delete: 0 };
-  const selectedComments = selectedMedia ? (commentsByMediaId.get(selectedMedia.id) ?? []) : [];
+  const selectedComments = selectedMedia
+    ? (commentsByMediaId.get(selectedMedia.id) ?? [])
+    : [];
   const selectionContainerRefs = useRef(new Map<string, HTMLDivElement>());
   const mediaItemRefs = useRef(new Map<string, HTMLElement>());
   const dropTargetRefs = useRef(new Map<string, HTMLElement>());
@@ -183,17 +221,40 @@ export function MediaVoting({
     containerTop: number;
     addToSelection: boolean;
     baseSelection: Set<string>;
+    bounds: Map<string, DOMRect>;
   } | null>(null);
+  const selectionFrameRef = useRef(0);
+  const pointerPositionRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const isBoxSelectingRef = useRef(false);
+  useEffect(() => {
+    const validationTimeouts = albumValidationMessageTimeoutRefs.current;
+    const confirmationTimeouts = albumConfirmationTimeoutRefs.current;
+    return () => {
+      cancelAnimationFrame(selectionFrameRef.current);
+      Object.values(validationTimeouts).forEach(clearTimeout);
+      Object.values(confirmationTimeouts).forEach(clearTimeout);
+    };
+  }, []);
   const hasSelection = selectedMediaIds.size > 0;
-  const visibleTrayMedia = visibleMediaItems(unsortedMedia, "tray");
+  const filteredTrayMedia = useMemo(
+    () =>
+      unsortedMedia.filter(
+        (item) => trayFilter === "all" || item.type === trayFilter,
+      ),
+    [unsortedMedia, trayFilter],
+  );
+  const filteredUploadTasks = uploadTasks.filter(
+    (task) => trayFilter === "all" || task.type === trayFilter,
+  );
+
   const overallUploadProgress = uploadTasks.length
     ? Math.round(
-      uploadTasks.reduce(
-        (total, task) => total + (task.status === "error" ? 100 : task.progress),
-        0,
-      ) / uploadTasks.length,
-    )
+        uploadTasks.reduce(
+          (total, task) =>
+            total + (task.status === "error" ? 100 : task.progress),
+          0,
+        ) / uploadTasks.length,
+      )
     : 0;
 
   useEffect(() => {
@@ -228,20 +289,29 @@ export function MediaVoting({
     };
   }, []);
   const previewItems = useMemo(() => {
-    if (previewContext.sourceId === "tray") return unsortedMedia;
+    if (previewContext.sourceId === "tray") return filteredTrayMedia;
 
-    const session = voteSessions.find((item) => item.id === previewContext.sourceId);
+    const session = voteSessions.find(
+      (item) => item.id === previewContext.sourceId,
+    );
     if (!session) return allMedia;
 
     return session.mediaIds.flatMap((mediaId) => {
       const item = mediaById.get(mediaId);
       return item ? [item] : [];
     });
-  }, [allMedia, mediaById, previewContext.sourceId, unsortedMedia, voteSessions]);
+  }, [
+    allMedia,
+    mediaById,
+    previewContext.sourceId,
+    filteredTrayMedia,
+    voteSessions,
+  ]);
   const selectedPreviewIndex = selectedMedia
     ? previewItems.findIndex((item) => item.id === selectedMedia.id)
     : -1;
-  const canNavigatePreview = selectedPreviewIndex >= 0 && previewItems.length > 1;
+  const canNavigatePreview =
+    selectedPreviewIndex >= 0 && previewItems.length > 1;
 
   useEffect(() => {
     if (!selectedMedia || !canNavigatePreview) return;
@@ -262,7 +332,8 @@ export function MediaVoting({
   });
 
   useEffect(() => {
-    if (!Object.values(albumConfirmationTimers).some((seconds) => seconds > 0)) return;
+    if (!Object.values(albumConfirmationTimers).some((seconds) => seconds > 0))
+      return;
 
     const intervalId = window.setInterval(() => {
       setAlbumConfirmationTimers((timers) => {
@@ -280,35 +351,8 @@ export function MediaVoting({
     return () => window.clearInterval(intervalId);
   }, [albumConfirmationTimers]);
 
-  function sessionMedia(session: VoteSession) {
-    return session.mediaIds.flatMap((mediaId) => {
-      const item = mediaById.get(mediaId);
-      return item ? [item] : [];
-    });
-  }
-
-  function visibleMediaItems(items: Media[], sourceId: string) {
-    const limit = visibleMediaLimits[sourceId] ?? largeMediaRenderLimit;
-    const selectedItems = items.filter((item) => selectedMediaIds.has(item.id));
-    const stampedItems =
-      sourceId === "tray"
-        ? []
-        : items.filter((item) => Boolean(albumValidationStamps[sourceId]?.[item.id]));
-    const indexById = new Map(items.map((item, index) => [item.id, index]));
-    const visible = items
-      .slice(0, limit)
-      .concat(selectedItems, stampedItems)
-      .filter((item, index, list) => list.findIndex((current) => current.id === item.id) === index);
-
-    return visible.sort((left, right) => (indexById.get(left.id) ?? 0) - (indexById.get(right.id) ?? 0));
-  }
-
-  function showMoreMedia(sourceId: string) {
-    setVisibleMediaLimits((limits) => ({
-      ...limits,
-      [sourceId]: (limits[sourceId] ?? largeMediaRenderLimit) + largeMediaRenderLimit,
-    }));
-  }
+  const mediaBySessionId = useMemo(() => new Map(voteSessions.map((session) => [session.id, session.mediaIds.flatMap((id) => { const item = mediaById.get(id); return item ? [item] : []; })])), [voteSessions, mediaById]);
+  function sessionMedia(session: VoteSession) { return mediaBySessionId.get(session.id) || []; }
 
   function openMediaPreview(mediaId: string, sourceId: string) {
     setPreviewContext({ sourceId });
@@ -318,7 +362,9 @@ export function MediaVoting({
   function showPreviewByOffset(offset: number) {
     if (!canNavigatePreview) return;
 
-    const nextIndex = (selectedPreviewIndex + offset + previewItems.length) % previewItems.length;
+    const nextIndex =
+      (selectedPreviewIndex + offset + previewItems.length) %
+      previewItems.length;
     setSelectedMediaId(previewItems[nextIndex].id);
   }
 
@@ -330,41 +376,27 @@ export function MediaVoting({
     showPreviewByOffset(1);
   }
 
-  function getAlbumValidationStatus(mediaId: string, session: VoteSession): AlbumValidationStatus {
-    const requiredPartnerVotes = partnerUserIds.map(
-      (partnerId) =>
-        session.votes.find((item) => item.mediaId === mediaId && item.voterUserId === partnerId)
-          ?.value,
-    );
-
-    if (requiredPartnerVotes.length < 2 || requiredPartnerVotes.some((value) => !value)) {
-      return "conflict";
-    }
-
-    if (requiredPartnerVotes.every((value) => value === "keep")) return "keep";
-    if (requiredPartnerVotes.every((value) => value === "delete")) return "delete";
-    return "conflict";
-  }
-
-  function wait(ms: number) {
-    return new Promise((resolve) => window.setTimeout(resolve, ms));
-  }
-
   function showAlbumValidationMessage(sessionId: string, message: string) {
     const currentTimeout = albumValidationMessageTimeoutRefs.current[sessionId];
     if (currentTimeout) {
       window.clearTimeout(currentTimeout);
     }
 
-    setAlbumValidationMessages((messages) => ({ ...messages, [sessionId]: message }));
-    albumValidationMessageTimeoutRefs.current[sessionId] = window.setTimeout(() => {
-      setAlbumValidationMessages((messages) => {
-        const next = { ...messages };
-        delete next[sessionId];
-        return next;
-      });
-      delete albumValidationMessageTimeoutRefs.current[sessionId];
-    }, 3000);
+    setAlbumValidationMessages((messages) => ({
+      ...messages,
+      [sessionId]: message,
+    }));
+    albumValidationMessageTimeoutRefs.current[sessionId] = window.setTimeout(
+      () => {
+        setAlbumValidationMessages((messages) => {
+          const next = { ...messages };
+          delete next[sessionId];
+          return next;
+        });
+        delete albumValidationMessageTimeoutRefs.current[sessionId];
+      },
+      3000,
+    );
   }
 
   function resetAlbumValidation(sessionId: string) {
@@ -395,7 +427,9 @@ export function MediaVoting({
       delete next[sessionId];
       return next;
     });
-    setConfirmingAlbumSessionId((current) => (current === sessionId ? null : current));
+    setConfirmingAlbumSessionId((current) =>
+      current === sessionId ? null : current,
+    );
   }
 
   function startAlbumConfirmation(sessionId: string) {
@@ -439,7 +473,7 @@ export function MediaVoting({
     void validateAndBuildAlbum(session, items);
   }
 
-  async function validateAndBuildAlbum(session: VoteSession, items: Media[]) {
+  function validateAndBuildAlbum(session: VoteSession, items: Media[]) {
     if (validatingAlbumSessionIds[session.id]) return;
 
     setSelectedMediaIds(new Set());
@@ -450,30 +484,29 @@ export function MediaVoting({
       delete next[session.id];
       return next;
     });
-    setValidatingAlbumSessionIds((sessions) => ({ ...sessions, [session.id]: true }));
+    setValidatingAlbumSessionIds((sessions) => ({
+      ...sessions,
+      [session.id]: true,
+    }));
 
-    const nextStamps: Record<string, AlbumValidationStatus> = {};
-    let hasConflict = false;
-
-    for (const item of items) {
-      await wait(220);
-      const status = getAlbumValidationStatus(item.id, session);
-      nextStamps[item.id] = status;
-      if (status === "conflict") hasConflict = true;
-      setAlbumValidationStamps((stamps) => ({ ...stamps, [session.id]: { ...nextStamps } }));
-    }
-
+    const { stamps, hasConflict } = validateFolderMedia(items.map((item) => item.id), session.votes, partnerUserIds);
+    setAlbumValidationStamps((current) => ({ ...current, [session.id]: stamps as Record<string, AlbumValidationStatus> }));
     if (hasConflict) {
       showAlbumValidationMessage(
         session.id,
         "Resolve all yellow items before creating an album. Both partners must vote and agree.",
       );
-      setValidatingAlbumSessionIds((sessions) => ({ ...sessions, [session.id]: false }));
+      setValidatingAlbumSessionIds((sessions) => ({
+        ...sessions,
+        [session.id]: false,
+      }));
       return;
     }
 
-    await wait(180);
-    setValidatingAlbumSessionIds((sessions) => ({ ...sessions, [session.id]: false }));
+    setValidatingAlbumSessionIds((sessions) => ({
+      ...sessions,
+      [session.id]: false,
+    }));
     startAlbumConfirmation(session.id);
   }
 
@@ -507,10 +540,16 @@ export function MediaVoting({
       if (event.shiftKey && lastSelectionContext?.sourceId === sourceId) {
         const start = Math.min(lastSelectionContext.index, index);
         const end = Math.max(lastSelectionContext.index, index);
-        return new Set(sourceItems.slice(start, end + 1).map((mediaItem) => mediaItem.id));
+        return new Set(
+          sourceItems.slice(start, end + 1).map((mediaItem) => mediaItem.id),
+        );
       }
 
-      if (event.ctrlKey || event.metaKey || window.matchMedia("(pointer: coarse)").matches) {
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        window.matchMedia("(pointer: coarse)").matches
+      ) {
         const next = new Set(current);
         if (next.has(item.id)) {
           next.delete(item.id);
@@ -531,17 +570,21 @@ export function MediaVoting({
       return;
     }
 
-    const ids = selectedMediaIds.has(item.id) ? Array.from(selectedMediaIds) : [item.id];
+    const ids = selectedMediaIds.has(item.id)
+      ? Array.from(selectedMediaIds)
+      : [item.id];
     draggingMediaIdsRef.current = ids;
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", ids.join(","));
 
-    if (dragGhostCountRef.current) dragGhostCountRef.current.textContent = String(ids.length);
+    if (dragGhostCountRef.current)
+      dragGhostCountRef.current.textContent = String(ids.length);
     if (dragGhostLabelRef.current) {
       dragGhostLabelRef.current.textContent =
         ids.length === 1 ? item.title : `${ids.length} media selected`;
     }
-    if (dragGhostRef.current) event.dataTransfer.setDragImage(dragGhostRef.current, 24, 24);
+    if (dragGhostRef.current)
+      event.dataTransfer.setDragImage(dragGhostRef.current, 24, 24);
     window.setTimeout(() => setIsMediaDragging(true), 0);
   }
 
@@ -586,7 +629,9 @@ export function MediaVoting({
     }
     dragOverTargetIdRef.current = targetId;
     if (targetId) {
-      dropTargetRefs.current.get(targetId)?.classList.add("media-drop-target-active");
+      dropTargetRefs.current
+        .get(targetId)
+        ?.classList.add("media-drop-target-active");
     }
   }
 
@@ -631,11 +676,25 @@ export function MediaVoting({
       containerTop: bounds.top,
       addToSelection: event.ctrlKey || event.metaKey,
       baseSelection: new Set(selectedMediaIds),
+      bounds: new Map(sourceItems.flatMap((item) => {
+        const node = mediaItemRefs.current.get(item.id);
+        return node ? [[item.id, node.getBoundingClientRect()] as const] : [];
+      })),
     };
     isBoxSelectingRef.current = false;
   }
 
   function moveSelectionBox(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!selectionDragStartRef.current) return;
+    event.preventDefault();
+    pointerPositionRef.current = { clientX: event.clientX, clientY: event.clientY };
+    if (!selectionFrameRef.current) selectionFrameRef.current = requestAnimationFrame(() => {
+      selectionFrameRef.current = 0;
+      if (pointerPositionRef.current) updateSelectionBox(pointerPositionRef.current);
+    });
+  }
+
+  function updateSelectionBox(event: { clientX: number; clientY: number }) {
     const start = selectionDragStartRef.current;
     if (!start) return;
 
@@ -643,7 +702,6 @@ export function MediaVoting({
     const movedY = Math.abs(event.clientY - start.clientY);
     if (movedX < 6 && movedY < 6) return;
 
-    event.preventDefault();
     isBoxSelectingRef.current = true;
 
     const left = Math.min(start.clientX, event.clientX);
@@ -659,18 +717,27 @@ export function MediaVoting({
       height: bottom - top,
     });
 
-    const next = start.addToSelection ? new Set(start.baseSelection) : new Set<string>();
+    const next = start.addToSelection
+      ? new Set(start.baseSelection)
+      : new Set<string>();
     start.sourceItems.forEach((item) => {
-      const node = mediaItemRefs.current.get(item.id);
-      if (!node) return;
-      const rect = node.getBoundingClientRect();
-      const intersects = rect.left <= right && rect.right >= left && rect.top <= bottom && rect.bottom >= top;
+      const rect = start.bounds.get(item.id);
+      if (!rect) return;
+      const intersects =
+        rect.left <= right &&
+        rect.right >= left &&
+        rect.top <= bottom &&
+        rect.bottom >= top;
       if (intersects) next.add(item.id);
     });
     setSelectedMediaIds(next);
   }
 
   function endSelectionBox() {
+    if (selectionFrameRef.current && pointerPositionRef.current) updateSelectionBox(pointerPositionRef.current);
+    cancelAnimationFrame(selectionFrameRef.current);
+    selectionFrameRef.current = 0;
+    pointerPositionRef.current = null;
     selectionDragStartRef.current = null;
     setSelectionBox(null);
     window.setTimeout(() => {
@@ -695,16 +762,10 @@ export function MediaVoting({
         key={task.id}
         className="relative aspect-square min-h-[136px] flex-[0_0_calc((100%-0.5rem)/2)] overflow-hidden rounded-md bg-[#f4f1ec] max-[1300px]:min-h-[116px]"
       >
-        {task.type === "video" ? (
-          <video src={task.previewUrl} className="h-full w-full object-cover" muted />
-        ) : (
-          <div
-            className="h-full w-full bg-cover bg-center"
-            style={{ backgroundImage: `url(${task.previewUrl})` }}
-            role="img"
-            aria-label={task.name}
-          />
-        )}
+        {task.type === "video" ? <div className="flex h-full w-full items-center justify-center"><Video size={28} aria-hidden="true" /></div> : task.previewUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={task.previewUrl} alt={task.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+        ) : null}
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/48 p-3 text-center text-white backdrop-blur-[2px]">
           <div
             className="flex h-14 w-14 items-center justify-center rounded-full"
@@ -713,159 +774,34 @@ export function MediaVoting({
             }}
           >
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-black/62 text-sm font-semibold">
-              {task.status === "error" ? "!" : `${task.progress}%`}
+              {task.status === "error" ? "!" : task.status === "queued" ? "Queued" : `${task.progress}%`}
             </div>
           </div>
           <p className="mt-2 w-full truncate text-xs font-semibold drop-shadow">
-            {task.status === "processing" ? "Processing..." : ""}
+            {task.status === "processing" ? "Processing..." : task.status === "uploading" ? "Uploading..." : ""}
           </p>
           {task.status === "error" && task.error && (
-            <p className="mt-1 line-clamp-2 text-[11px] font-medium text-[#ffd8d1]">{task.error}</p>
+            <p className="mt-1 line-clamp-2 text-[11px] font-medium text-[#ffd8d1]">
+              {task.error}
+            </p>
           )}
         </div>
+        {task.status === "error" && <button type="button" aria-label={`Dismiss failed upload ${task.name}`} onClick={() => dismissUploadTask(task.id)} className="absolute right-2 top-2 z-30 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white"><X size={16} aria-hidden="true" /></button>}
       </article>
     );
   }
 
+  const cardHandlers = useRef<MediaCardHandlers>({ startMediaDrag, finishMediaDrag, handleMediaSelect, openMediaPreview, removeFromSession, removeUploadedMedia });
+  useLayoutEffect(() => { cardHandlers.current = { startMediaDrag, finishMediaDrag, handleMediaSelect, openMediaPreview, removeFromSession, removeUploadedMedia }; });
+
   function renderMediaCard(item: Media, sourceId: string, sourceItems: Media[], index: number) {
-    const counts = voteCountsByMediaId.get(item.id) ?? { keep: 0, delete: 0 };
-    const itemComments = commentsByMediaId.get(item.id) ?? [];
-    const totalVotes = counts.keep + counts.delete;
-    const deletePercent = totalVotes === 0 ? 0 : (counts.delete / totalVotes) * 100;
-    const keepPercent = totalVotes === 0 ? 0 : (counts.keep / totalVotes) * 100;
-    const isSelected = selectedMediaIds.has(item.id);
-    const canRemoveUpload = sourceId === "tray" && item.uploadedByUserId === currentUserId;
-    const albumValidationStamp =
-      sourceId === "tray" ? undefined : albumValidationStamps[sourceId]?.[item.id];
-
-    return (
-      <article
-        key={item.id}
-        data-media-id={item.id}
-        data-media-card="true"
-        draggable
-        ref={(node) => {
-          if (node) {
-            mediaItemRefs.current.set(item.id, node);
-          } else {
-            mediaItemRefs.current.delete(item.id);
-          }
-        }}
-        onDragStart={(event) => startMediaDrag(event, item)}
-        onDragEnd={finishMediaDrag}
-        className={cn(
-          "group relative aspect-square cursor-grab overflow-hidden rounded-md bg-[#f4f1ec] ring-offset-2 ring-offset-white active:cursor-grabbing",
-          sourceId === "tray"
-            ? "min-h-[136px] flex-[0_0_calc((100%-0.5rem)/2)] max-[1300px]:min-h-[116px]"
-            : "min-h-[180px] max-[1300px]:min-h-[132px]",
-          isSelected && "ring-2 ring-[#1f7a7a]",
-          isMediaDragging && isSelected && "opacity-55",
-        )}
-      >
-        <button
-          type="button"
-          aria-label={`Select ${item.title}`}
-          onClick={(event) => handleMediaSelect(event, item, sourceId, sourceItems, index)}
-          onDoubleClick={() => openMediaPreview(item.id, sourceId)}
-          className="absolute inset-0 text-left"
-        >
-          <MediaPreview item={item} fit="cover" />
-          {item.type === "video" && (
-            <div className="absolute left-[50%] top-[50%] -translate-x-1/2 -translate-y-1/2 flex items-center gap-1 justify-center p-2 rounded-full bg-black/55 text-white">
-              <Play size={10} fill="currentColor" aria-hidden="true" />
-              <span className="text-[10px] whitespace-nowrap">Open to play</span>
-            </div>
-          )}
-          {isSelected && (
-            <div className="media-selection-indicator absolute left-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-[#1f7a7a] text-white shadow-sm">
-              <Check size={16} aria-hidden="true" />
-            </div>
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/72 via-black/10 to-transparent" />
-        </button>
-
-        {albumValidationStamp && (
-          <div
-            className={cn(
-              "album-validation-stamp pointer-events-none absolute z-30 flex h-12 w-12 items-center justify-center rounded-full text-white shadow-xl",
-              albumValidationStamp === "keep" && "bg-[#1f7a7a]",
-              albumValidationStamp === "delete" && "bg-[#9a3f34]",
-              albumValidationStamp === "conflict" && "bg-[#d99a18]",
-            )}
-          >
-            {albumValidationStamp === "keep" && <Check size={28} strokeWidth={1} aria-hidden="true" />}
-            {albumValidationStamp === "delete" && <X size={28} strokeWidth={1} aria-hidden="true" />}
-            {albumValidationStamp === "conflict" && <AlertTriangle size={28} strokeWidth={1} aria-hidden="true" />}
-          </div>
-        )}
-
-        <div className="media-card-actions absolute right-3 top-3 z-20 flex gap-2">
-          <button type="button" aria-label={`Open ${item.title}`} onClick={() => openMediaPreview(item.id, sourceId)} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white lg:hidden"><Play size={16} aria-hidden="true" /></button>
-          {sourceId !== "tray" && (
-            <button
-              type="button"
-              title="Return to tray"
-              data-grid-action="true"
-              onClick={() => removeFromSession(item.id)}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/18 text-white shadow-sm backdrop-blur transition hover:bg-white/28"
-            >
-              <X size={15} aria-hidden="true" />
-            </button>
-          )}
-          {canRemoveUpload && (
-            <button
-              type="button"
-              title="Remove uploaded media"
-              data-grid-action="true"
-              onClick={() => removeUploadedMedia(item.id)}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/18 text-white shadow-sm backdrop-blur transition hover:bg-[#9a3f34]/75"
-            >
-              <Trash2 size={15} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-
-        <div className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex items-center gap-2 overflow-hidden">
-          <div className="flex h-8 min-w-0 flex-1 items-center overflow-hidden rounded-full border border-white/20 bg-white/18 px-2 text-white shadow-sm backdrop-blur">
-            <div className="flex w-full items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-0.5 text-[15px] drop-shadow">
-                <Trash2 size={13} aria-hidden="true" />
-                {counts.delete}
-              </span>
-              <div className="relative flex flex-1 items-center">
-                <div className="flex w-1/2 justify-end overflow-hidden">
-                  <div
-                    className="h-3 rounded-l-full bg-[#ef6f5e]"
-                    style={{ width: `${deletePercent}%` }}
-                  />
-                </div>
-                <div className="absolute left-1/2 h-5 w-[1px] -translate-x-1/2 bg-white/65" />
-                <div className="w-1/2 overflow-hidden">
-                  <div
-                    className="h-3 rounded-r-full bg-[#76c7b7]"
-                    style={{ width: `${keepPercent}%` }}
-                  />
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-0.5 text-[15px] drop-shadow">
-                {counts.keep}
-                <Check size={13} aria-hidden="true" />
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            data-grid-action="true"
-            onClick={() => openMediaPreview(item.id, sourceId)}
-            title="Open comments"
-            className="pointer-events-auto flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-full border border-white/20 bg-white/18 px-2 text-[15px] font-semibold text-white shadow-sm backdrop-blur transition hover:bg-white/28"
-          >
-            <MessageCircle size={17} aria-hidden="true" />
-            {itemComments.length}
-          </button>
-        </div>
-      </article>
-    );
+    const counts = voteCountsByMediaId.get(item.id);
+    return <MediaCard key={item.id} item={item} sourceId={sourceId} sourceItems={sourceItems} index={index}
+      keep={counts?.keep || 0} deleted={counts?.delete || 0} commentCount={commentsByMediaId.get(item.id)?.length || 0}
+      isSelected={selectedMediaIds.has(item.id)} dragging={isMediaDragging && selectedMediaIds.has(item.id)}
+      canRemoveUpload={sourceId === "tray" && item.uploadedByUserId === currentUserId}
+      albumValidationStamp={sourceId === "tray" ? undefined : albumValidationStamps[sourceId]?.[item.id]}
+      itemRefs={mediaItemRefs} handlers={cardHandlers} />;
   }
 
   return (
@@ -873,9 +809,17 @@ export function MediaVoting({
       {isUploadDragActive && (
         <div className="pointer-events-none fixed inset-x-4 bottom-6 top-6 z-30 flex items-center justify-center rounded-md border-2 border-dashed border-[#1f7a7a] bg-[#e3f1ed]/82 text-center shadow-2xl shadow-[#202124]/18 backdrop-blur-sm">
           <div className="rounded-md px-5 py-4">
-            <ImagePlus className="media-empty-icon mx-auto text-[#1f7a7a]" size={34} aria-hidden="true" />
-            <p className="mt-3 text-lg font-semibold text-[#202124]">Drop media to upload</p>
-            <p className="mt-1 text-sm text-[#6b7177]">Images and videos will appear in the tray.</p>
+            <ImagePlus
+              className="media-empty-icon mx-auto text-[#1f7a7a]"
+              size={34}
+              aria-hidden="true"
+            />
+            <p className="mt-3 text-lg font-semibold text-[#202124]">
+              Drop media to upload
+            </p>
+            <p className="mt-1 text-sm text-[#6b7177]">
+              Images and videos will appear in the tray.
+            </p>
           </div>
         </div>
       )}
@@ -884,15 +828,19 @@ export function MediaVoting({
         className={cn(
           "grid min-w-0 gap-5",
           (unsortedMedia.length > 0 || uploadTasks.length > 0) &&
-          "lg:grid-cols-[minmax(0,1fr)_360px] max-[1300px]:lg:grid-cols-[minmax(0,1fr)_320px]",
+            "lg:grid-cols-[minmax(0,1fr)_360px] max-[1300px]:lg:grid-cols-[minmax(0,1fr)_320px]",
           isMediaDragging && "select-none",
         )}
       >
         <section className="min-w-0 space-y-5">
           <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>
-              <p className="text-sm font-medium text-[#6b7177]">Couple workspace</p>
-              <h2 className="text-3xl font-semibold tracking-normal max-[1300px]:text-2xl">Media voting</h2>
+              <p className="text-sm font-medium text-[#6b7177]">
+                Couple workspace
+              </p>
+              <h2 className="text-3xl font-semibold tracking-normal max-[1300px]:text-2xl">
+                Media voting
+              </h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -932,7 +880,11 @@ export function MediaVoting({
           {!voteSessions.length && (
             <div className="flex min-h-[420px] items-center justify-center rounded-md border border-dashed border-[#d8d0c6] bg-white p-8 text-center">
               <div>
-                <ImagePlus className="media-empty-icon mx-auto text-[#ef6f5e]" size={34} aria-hidden="true" />
+                <ImagePlus
+                  className="media-empty-icon mx-auto text-[#ef6f5e]"
+                  size={34}
+                  aria-hidden="true"
+                />
                 <h3 className="mt-4 text-xl font-semibold">
                   {unsortedMedia.length
                     ? "Create a folder to sort uploaded media"
@@ -947,132 +899,239 @@ export function MediaVoting({
             </div>
           )}
 
-          {voteSessions.map((session) => {
-            const items = sessionMedia(session);
-            const visibleItems = visibleMediaItems(items, session.id);
-            const isActive = activeSessionId === session.id;
-            const isValidatingAlbum = Boolean(validatingAlbumSessionIds[session.id]);
-            const albumValidationMessage = albumValidationMessages[session.id];
-            const albumConfirmationTimer = albumConfirmationTimers[session.id];
+          {detailSessionId && (
+            <button
+              type="button"
+              onClick={() => setDetailSessionId(null)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[#1f7a7a]"
+            >
+              <ChevronLeft size={20} aria-hidden="true" />
+              All folders
+            </button>
+          )}
+          <div
+            className={
+              detailSessionId
+                ? "min-w-0"
+                : "@container flex min-w-0 flex-wrap items-stretch gap-5"
+            }
+          >
+            {voteSessions.filter((session) => !detailSessionId || session.id === detailSessionId).map((session) => {
+              const items = sessionMedia(session);
 
-            return (
-              <section
-                key={session.id}
-                ref={(node) => {
-                  if (node) {
-                    dropTargetRefs.current.set(session.id, node);
-                  } else {
-                    dropTargetRefs.current.delete(session.id);
-                  }
-                }}
-                onClick={() => setActiveSessionId(session.id)}
-                onDragEnter={(event) => handleDragEnter(event, session.id)}
-                onDragOver={(event) => handleDragOver(event, session.id)}
-                onDragLeave={(event) => handleDragLeave(event, session.id)}
-                onDrop={(event) => dropIntoSession(event, session.id)}
-                className={cn(
-                  "relative rounded-md border bg-white p-5 shadow-sm transition max-[1300px]:p-4",
-                  // isActive ? "border-[#ef6f5e]" : "border-[#e6e0d8]",
-                  isActive ? "border-[#e6e0d8]" : "border-[#e6e0d8]",
-                )}
-              >
-                <header className="flex min-w-0 items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 items-center gap-2">
-                      {renamingSessionId === session.id ? (
-                        <input
-                          value={renameDraft}
-                          onChange={(event) => setRenameDraft(event.target.value)}
-                          onBlur={finishRename}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                              event.preventDefault();
-                              finishRename();
-                            }
-                            if (event.key === "Escape") {
-                              event.preventDefault();
-                              cancelRename();
-                            }
-                          }}
-                          autoFocus
-                          className="w-full min-w-0 rounded-md border border-[#1f7a7a] bg-white px-2 py-1 text-xl font-semibold tracking-normal outline-none max-[1300px]:text-lg"
-                          aria-label="Folder name"
-                        />
-                      ) : (
-                        <h3 className="min-w-0 break-words text-xl font-semibold tracking-normal max-[1300px]:text-lg">{session.title}</h3>
-                      )}
+              const isDetail = detailSessionId === session.id;
+              const isValidatingAlbum = Boolean(
+                validatingAlbumSessionIds[session.id],
+              );
+              const albumValidationMessage =
+                albumValidationMessages[session.id];
+              const albumConfirmationTimer =
+                albumConfirmationTimers[session.id];
 
+              return (
+                <section
+                  key={session.id}
+                  ref={(node) => {
+                    if (node) {
+                      dropTargetRefs.current.set(session.id, node);
+                    } else {
+                      dropTargetRefs.current.delete(session.id);
+                    }
+                  }}
+                  onClick={() => {
+                    setActiveSessionId(session.id);
+                    setDetailSessionId(session.id);
+                  }}
+                  onDragEnter={(event) => handleDragEnter(event, session.id)}
+                  onDragOver={(event) => handleDragOver(event, session.id)}
+                  onDragLeave={(event) => handleDragLeave(event, session.id)}
+                  onDrop={(event) => dropIntoSession(event, session.id)}
+                  className={cn(
+                    "relative min-w-0 rounded-xl border border-[#e6e0d8] bg-white p-4 shadow-sm transition sm:p-5",
+                    detailSessionId
+                      ? isDetail
+                        ? "w-full"
+                        : "hidden"
+                      : "w-full shrink-0 grow-0 cursor-pointer @min-[780px]:w-[calc((100%-1.25rem)/2)] @min-[1180px]:w-[calc((100%-2.5rem)/3)] @min-[1500px]:w-[calc((100%-3.75rem)/4)]",
+                  )}
+                >
+                  <header className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 items-center gap-2">
+                        {renamingSessionId === session.id ? (
+                          <input
+                            value={renameDraft}
+                            onChange={(event) =>
+                              setRenameDraft(event.target.value)
+                            }
+                            onBlur={finishRename}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                finishRename();
+                              }
+                              if (event.key === "Escape") {
+                                event.preventDefault();
+                                cancelRename();
+                              }
+                            }}
+                            autoFocus
+                            className="w-full min-w-0 rounded-md border border-[#1f7a7a] bg-white px-2 py-1 text-xl font-semibold tracking-normal outline-none max-[1300px]:text-lg"
+                            aria-label="Folder name"
+                          />
+                        ) : (
+                          <h3 className="text-xl md:text-2xl font-semibold whitespace-nowrap overflow-hidden text-ellipsis">
+                            {session.title}
+                          </h3>
+                        )}
+                      </div>
+                      <p className="flex items-center gap-1 text-xs leading-6 text-[#6b7177]">
+                        <Camera size={14} aria-hidden="true" />
+                        <span>{items.length}</span>
+                      </p>
                     </div>
-                    <p className="mt-1 text-sm text-[#6b7177]">
-                      {items.length} media · Drop selected media here
-                    </p>
-                  </div>
-                  <div className="shrink-0" onClick={(event) => event.stopPropagation()}>
-                    <AlbumActions title={session.title} actions={[
-                      { label: "Edit folder", icon: Pencil, onSelect: () => startRename(session) },
-                      { label: isValidatingAlbum ? "Validating..." : albumConfirmationTimer ? `Confirm album (${albumConfirmationTimer}s)` : "Create album", icon: Album, disabled: isValidatingAlbum, onSelect: () => handleAlbumButtonClick(session, items) },
-                      { label: "Remove folder", icon: Trash2, destructive: true, onSelect: () => removeVoteSession(session.id) },
-                    ]} />
-                  </div>
-                </header>
-                {(isValidatingAlbum || albumConfirmationTimer) && <p role="status" className="mt-2 text-sm font-semibold text-[#1f7a7a]">{isValidatingAlbum ? "Checking partner votes..." : `Ready to create. Open folder actions to confirm (${albumConfirmationTimer}s).`}</p>}
 
-                {albumValidationMessage && (
-                  <p className="absolute right-5 top-20 z-30 max-w-sm rounded-md border border-[#ead19b] bg-[#fff8e6] p-3 text-sm font-semibold text-[#8a650e] shadow-lg">
-                    {albumValidationMessage}
-                  </p>
-                )}
-
-                {items.length ? (
-                  <div>
                     <div
-                      ref={(node) => {
-                        if (node) {
-                          selectionContainerRefs.current.set(session.id, node);
-                        } else {
-                          selectionContainerRefs.current.delete(session.id);
-                        }
-                      }}
-                      className="relative mt-5 flex flex-wrap gap-2 max-[1300px]:mt-4"
-                      onPointerDown={(event) => beginSelectionBox(event, session.id, items)}
-                      onPointerMove={moveSelectionBox}
-                      onPointerUp={endSelectionBox}
-                      onPointerCancel={endSelectionBox}
+                      className="shrink-0"
+                      onClick={(event) => event.stopPropagation()}
                     >
-                      {visibleItems.map((item) =>
-                        renderMediaCard(item, session.id, items, items.findIndex((media) => media.id === item.id)),
-                      )}
-                      {selectionBox?.sourceId === session.id && (
-                        <div
-                          className="pointer-events-none absolute z-30 border border-[#1f7a7a] bg-[#1f7a7a]/14"
-                          style={{
-                            left: selectionBox.left,
-                            top: selectionBox.top,
-                            width: selectionBox.width,
-                            height: selectionBox.height,
-                          }}
+                      {!isDetail ? (
+                        // <button
+                        //   type="button"
+                        //   aria-label={`Open ${session.title}`}
+                        //   onClick={() => {
+                        //     setActiveSessionId(session.id);
+                        //     setDetailSessionId(session.id);
+                        //   }}
+                        //   className="flex h-11 w-11 items-center justify-center rounded-full text-[#5f666d] hover:bg-[#f4f1ec]"
+                        // >
+                          <ChevronRight
+                            size={24}
+                            color="#5f666d"
+                            aria-hidden="true"
+                            className="mt-1"
+                          />
+                        // </button>
+                      ) : (
+                        <AlbumActions
+                          title={session.title}
+                          actions={[
+                            {
+                              label: "Edit folder",
+                              icon: Pencil,
+                              onSelect: () => startRename(session),
+                            },
+                            {
+                              label: isValidatingAlbum
+                                ? "Validating..."
+                                : albumConfirmationTimer
+                                  ? `Confirm album (${albumConfirmationTimer}s)`
+                                  : "Create album",
+                              icon: Album,
+                              disabled: isValidatingAlbum,
+                              onSelect: () =>
+                                handleAlbumButtonClick(session, items),
+                            },
+                            {
+                              label: "Remove folder",
+                              icon: Trash2,
+                              destructive: true,
+                              onSelect: () => {
+                                removeVoteSession(session.id);
+                                setDetailSessionId(null);
+                              },
+                            },
+                          ]}
                         />
                       )}
+                    </div>
+                  </header>
+                  {(isValidatingAlbum || albumConfirmationTimer) && (
+                    <p
+                      role="status"
+                      className="mt-2 text-sm font-semibold text-[#1f7a7a]"
+                    >
+                      {isValidatingAlbum
+                        ? "Checking partner votes..."
+                        : `Ready to create. Open folder actions to confirm (${albumConfirmationTimer}s).`}
+                    </p>
+                  )}
+
+                  {albumValidationMessage && (
+                    <p className="absolute right-5 top-20 z-30 max-w-sm rounded-md border border-[#ead19b] bg-[#fff8e6] p-3 text-sm font-semibold text-[#8a650e] shadow-lg">
+                      {albumValidationMessage}
+                    </p>
+                  )}
+
+                  {!isDetail ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {items.slice(0, 4).map((item) => (
+                        <span
+                          key={item.id}
+                          className="h-[60px] w-[60px] shrink-0 overflow-hidden rounded-lg bg-[#f4f1ec]"
+                        >
+                          <MediaPreview item={item} fit="cover" />
+                        </span>
+                      ))}
+                      {items.length > 4 && (
+                        <span
+                          aria-label={`${items.length - 4} more media items`}
+                          className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-lg bg-[#f4f1ec] text-sm font-semibold text-[#5f666d]"
+                        >
+                          {items.length - 4}+
+                        </span>
+                      )}
+                      {!items.length && (
+                        <span className="text-sm text-[#6b7177]">
+                          Drop media here to build this folder.
+                        </span>
+                      )}
+                    </div>
+                  ) : items.length ? (
+                    <div>
+                      <div
+                        ref={(node) => {
+                          if (node) {
+                            selectionContainerRefs.current.set(
+                              session.id,
+                              node,
+                            );
+                          } else {
+                            selectionContainerRefs.current.delete(session.id);
+                          }
+                        }}
+                        className="relative mt-5 max-[1300px]:mt-4"
+                        onPointerDown={(event) =>
+                          beginSelectionBox(event, session.id, items)
+                        }
+                        onPointerMove={moveSelectionBox}
+                        onPointerUp={endSelectionBox}
+                        onPointerCancel={endSelectionBox}
+                      >
+                        <VirtualMediaGrid items={items} renderItem={(item, index) => renderMediaCard(item, session.id, items, index)} />
+                        {selectionBox?.sourceId === session.id && (
+                          <div
+                            className="pointer-events-none absolute z-30 border border-[#1f7a7a] bg-[#1f7a7a]/14"
+                            style={{
+                              left: selectionBox.left,
+                              top: selectionBox.top,
+                              width: selectionBox.width,
+                              height: selectionBox.height,
+                            }}
+                          />
+                        )}
+                      </div>
 
                     </div>
-                    {visibleItems.length < items.length && (
-                      <button
-                        type="button"
-                        onClick={() => showMoreMedia(session.id)}
-                        className="col-span-full mt-2 inline-flex h-10 items-center justify-center rounded-md border border-[#d8d0c6] bg-white px-4 text-sm font-semibold text-[#202124] transition hover:bg-[#f4f1ec]"
-                      >
-                        Show {Math.min(largeMediaRenderLimit, items.length - visibleItems.length)} more
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="mt-5 rounded-md border border-dashed border-[#d8d0c6] bg-[#fbfaf8] p-6 text-center text-sm font-medium text-[#6b7177]">
-                    Drop media here to build this folder.
-                  </div>
-                )}
-              </section>
-            );
-          })}
+                  ) : (
+                    <div className="mt-5 rounded-md border border-dashed border-[#d8d0c6] bg-[#fbfaf8] p-6 text-center text-sm font-medium text-[#6b7177]">
+                      Drop media here to build this folder.
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
         </section>
 
         {(unsortedMedia.length > 0 || uploadTasks.length > 0) && (
@@ -1096,7 +1155,9 @@ export function MediaVoting({
             <div className="flex items-center justify-between border-b border-[#e6e0d8] bg-[#fbfaf8] p-3">
               <div>
                 <p className="text-sm font-semibold">Media tray</p>
-                <p className="text-xs text-[#6b7177]">{unsortedMedia.length} unsorted media</p>
+                <p className="text-xs text-[#6b7177]">
+                  {unsortedMedia.length} unsorted media
+                </p>
               </div>
               {uploadTasks.length > 0 && (
                 <div className="upload-shimmer flex items-center gap-2">
@@ -1104,12 +1165,63 @@ export function MediaVoting({
                     <UploadCloud size={20} aria-hidden="true" />
                   </span>
                   <div className="text-right">
-                    <p className="text-xs font-semibold text-[#1f7a7a]">{overallUploadProgress}%</p>
+                    <p className="text-xs font-semibold text-[#1f7a7a]">
+                      {overallUploadProgress}%
+                    </p>
                     {/* <p className="text-[11px] font-medium text-[#6b7177]">Uploading</p> */}
                   </div>
                 </div>
               )}
+
+              <div
+                role="group"
+                aria-label="Filter media tray"
+                className="flex items-center gap-1 border-1 border-[#e6e0d8] p-1 rounded-md"
+              >
+                {(
+                  [
+                    { value: "all", label: "All", icon: LayoutGrid },
+                    { value: "photo", label: "Photos", icon: Images },
+                    { value: "video", label: "Videos", icon: Video },
+                  ] as const
+                ).map(({ value, label, icon: Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={trayFilter === value}
+                    onClick={() => {
+                      setTrayFilter(value);
+                    selectionContainerRefs.current.get("tray")?.parentElement?.scrollTo({ top: 0 });
+                      setSelectedMediaIds(
+                        (selected) =>
+                          new Set(
+                            [...selected].filter((id) => {
+                              const item = unsortedMedia.find(
+                                (media) => media.id === id,
+                              );
+                              return (
+                                !item || value === "all" || item.type === value
+                              );
+                            }),
+                          ),
+                      );
+                      setLastSelectionContext(null);
+                    }}
+                    className={cn(
+                      "flex p-1 items-center justify-center rounded-md transition",
+                      trayFilter === value
+                        ? "bg-[#1f7a7a] text-white"
+                        : "text-[#6b7177] hover:bg-[#f4f1ec]",
+                    )}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
             </div>
+
             <div className="min-h-0 flex-1 overflow-y-auto p-3">
               <div
                 ref={(node) => {
@@ -1119,16 +1231,29 @@ export function MediaVoting({
                     selectionContainerRefs.current.delete("tray");
                   }
                 }}
-                className="relative flex min-h-full flex-wrap content-start gap-2"
-                onPointerDown={(event) => beginSelectionBox(event, "tray", unsortedMedia)}
+                className="relative min-h-full"
+                onPointerDown={(event) =>
+                  beginSelectionBox(event, "tray", filteredTrayMedia)
+                }
                 onPointerMove={moveSelectionBox}
                 onPointerUp={endSelectionBox}
                 onPointerCancel={endSelectionBox}
               >
-                {uploadTasks.map((task) => renderUploadTaskTile(task))}
-                {visibleTrayMedia.map((item) =>
-                  renderMediaCard(item, "tray", unsortedMedia, unsortedMedia.findIndex((media) => media.id === item.id)),
+                {!filteredTrayMedia.length && !filteredUploadTasks.length && (
+                  <p className="py-4 text-sm text-[#6b7177]">
+                    No{" "}
+                    {trayFilter === "photo"
+                      ? "photos"
+                      : trayFilter === "video"
+                        ? "videos"
+                        : "media"}{" "}
+                    in the tray.
+                  </p>
                 )}
+                <div className="mb-2 grid grid-cols-2 gap-2">
+                {filteredUploadTasks.map((task) => renderUploadTaskTile(task))}
+                </div>
+                <VirtualMediaGrid items={filteredTrayMedia} columns={2} renderItem={(item, index) => renderMediaCard(item, "tray", filteredTrayMedia, index)} />
                 {selectionBox?.sourceId === "tray" && (
                   <div
                     className="pointer-events-none absolute z-30 border border-[#1f7a7a] bg-[#1f7a7a]/14"
@@ -1140,15 +1265,7 @@ export function MediaVoting({
                     }}
                   />
                 )}
-                {visibleTrayMedia.length < unsortedMedia.length && (
-                  <button
-                    type="button"
-                    onClick={() => showMoreMedia("tray")}
-                    className="mt-2 inline-flex h-10 flex-[0_0_100%] items-center justify-center rounded-md border border-[#d8d0c6] bg-white px-4 text-sm font-semibold text-[#202124] transition hover:bg-[#f4f1ec]"
-                  >
-                    Show {Math.min(largeMediaRenderLimit, unsortedMedia.length - visibleTrayMedia.length)} more
-                  </button>
-                )}
+
               </div>
             </div>
           </aside>
@@ -1156,49 +1273,55 @@ export function MediaVoting({
       </div>
 
       {hasSelection && (
-        <div className="media-selection-bar fixed bottom-5 left-1/2 z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 rounded-md border border-[#d8d0c6] bg-white/96 p-3 shadow-2xl shadow-[#202124]/18 backdrop-blur">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <CheckSquare size={16} className="text-[#1f7a7a]" aria-hidden="true" />
-              {selectedMediaIds.size} selected
-              <button
-                type="button"
-                onClick={() => setSelectedMediaIds(new Set())}
-                className="inline-flex h-9 items-center justify-center rounded-md border border-[#d8d0c6] px-3 text-sm font-semibold"
+        <SelectionIsland count={selectedMediaIds.size} onClear={() => setSelectedMediaIds(new Set())}>
+              <div className="relative col-span-2 min-w-0 sm:flex-1">
+                <FolderInput size={17} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6b7177]" />
+              <select
+                aria-label="Move selected media"
+                value=""
+                className="h-11 w-full appearance-none truncate rounded-xl border border-[#e6e0d8] bg-[#fbfaf8] pl-10 pr-8 text-sm font-medium text-[#444b52] outline-none transition hover:border-[#b9c8c3] focus-visible:ring-2 focus-visible:ring-[#1f7a7a]"
+                onChange={(event) => {
+                  const ids = Array.from(selectedMediaIds);
+                  if (event.target.value === "tray")
+                    removeMediaFromVoteSessions(ids);
+                  else if (event.target.value)
+                    assignMediaToSessionBatch(ids, event.target.value);
+                  setSelectedMediaIds(new Set());
+                }}
               >
-                Clear
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <select aria-label="Move selected media" value="" className="max-w-full rounded-md border border-[#d8d0c6] bg-white px-2 py-2 text-sm" onChange={(event) => {
-                const ids = Array.from(selectedMediaIds);
-                if (event.target.value === "tray") removeMediaFromVoteSessions(ids);
-                else if (event.target.value) assignMediaToSessionBatch(ids, event.target.value);
-                setSelectedMediaIds(new Set());
-              }}>
-                <option value="" disabled>Move to?</option>
+                <option value="" disabled>
+                  Move to folder…
+                </option>
                 <option value="tray">Media tray</option>
-                {voteSessions.map((session) => <option key={session.id} value={session.id}>{session.title}</option>)}
+                {voteSessions.map((session) => (
+                  <option key={session.id} value={session.id}>
+                    {session.title}
+                  </option>
+                ))}
               </select>
+                <ChevronDown size={15} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#6b7177]" />
+              </div>
               <button
                 type="button"
-                onClick={() => selectedMediaIds.forEach((mediaId) => vote(mediaId, "keep"))}
-                className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-[#e3f1ed] px-3 text-sm font-semibold text-[#1f7a7a]"
+                onClick={() =>
+                  selectedMediaIds.forEach((mediaId) => vote(mediaId, "keep"))
+                }
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#1f7a7a] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#196767] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f7a7a] focus-visible:ring-offset-2"
               >
                 <Check size={15} aria-hidden="true" />
                 Vote keep
               </button>
               <button
                 type="button"
-                onClick={() => selectedMediaIds.forEach((mediaId) => vote(mediaId, "delete"))}
-                className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-[#f8e4df] px-3 text-sm font-semibold text-[#9a3f34]"
+                onClick={() =>
+                  selectedMediaIds.forEach((mediaId) => vote(mediaId, "delete"))
+                }
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#fff1ec] px-4 text-sm font-semibold text-[#b84f3f] transition hover:bg-[#f8e4df] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b84f3f] focus-visible:ring-offset-2"
               >
                 <Trash2 size={15} aria-hidden="true" />
                 Vote delete
               </button>
-            </div>
-          </div>
-        </div>
+        </SelectionIsland>
       )}
 
       {confirmingAlbumSession && (
@@ -1214,7 +1337,8 @@ export function MediaVoting({
           >
             <h3 className="text-lg font-semibold">Create album?</h3>
             <p className="mt-2 text-sm leading-6 text-[#6b7177]">
-              Validation passed for {confirmingAlbumSession.title}. Create the album now?
+              Validation passed for {confirmingAlbumSession.title}. Create the
+              album now?
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -1226,7 +1350,9 @@ export function MediaVoting({
               </button>
               <button
                 type="button"
-                onClick={() => void confirmAlbumCreation(confirmingAlbumSession.id)}
+                onClick={() =>
+                  void confirmAlbumCreation(confirmingAlbumSession.id)
+                }
                 className="inline-flex h-10 items-center justify-center rounded-md bg-[#1f7a7a] px-4 text-sm font-semibold text-white"
               >
                 Yes
@@ -1247,8 +1373,16 @@ export function MediaVoting({
             className="media-preview-dialog relative grid max-h-[92vh] w-full max-w-6xl overflow-hidden rounded-md bg-white shadow-2xl lg:grid-cols-[minmax(0,1fr)_390px]"
             onClick={(event) => event.stopPropagation()}
           >
-            <SwipePreview onPrevious={showPreviousPreview} onNext={showNextPreview} onClose={() => setSelectedMediaId(null)}>
-              <MediaPreview item={selectedMedia} fit="contain" className="max-h-[92vh]" />
+            <SwipePreview
+              onPrevious={showPreviousPreview}
+              onNext={showNextPreview}
+              onClose={() => setSelectedMediaId(null)}
+            >
+              <MediaPreview
+                item={selectedMedia}
+                fit="contain"
+                className="max-h-[92vh]"
+              />
               {canNavigatePreview && (
                 <>
                   <button
@@ -1318,7 +1452,9 @@ export function MediaVoting({
                 </div>
                 <div className="space-y-4">
                   {selectedComments.map((comment) => {
-                    const author = users.find((user) => user.id === comment.userId);
+                    const author = users.find(
+                      (user) => user.id === comment.userId,
+                    );
                     return (
                       <div key={comment.id} className="flex gap-3">
                         {author?.avatarUrl?.trim() ? (
@@ -1335,7 +1471,9 @@ export function MediaVoting({
                           </div>
                         )}
                         <p className="text-sm leading-6 text-[#4d5358]">
-                          <span className="font-semibold text-[#202124]">{author?.name ?? "Mems user"} </span>
+                          <span className="font-semibold text-[#202124]">
+                            {author?.name ?? "Mems user"}{" "}
+                          </span>
                           {comment.body}
                         </p>
                       </div>

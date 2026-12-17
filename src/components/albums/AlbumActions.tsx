@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { MoreHorizontal, X, type LucideIcon } from "lucide-react";
+import { MoreHorizontal, type LucideIcon } from "lucide-react";
 
 export type AlbumAction = {
   label: string;
@@ -75,18 +75,14 @@ export function AlbumActions({ title, actions }: { title: string; actions: Album
                 buttons[next]?.focus();
               }
             }}>
-            <div className="album-menu-heading"
+            {mobile && <div className="flex shrink-0 justify-center pt-3 pb-1"
               onTouchStart={(event) => { swipeStart.current = event.touches.length === 1 ? event.touches[0].clientY : null; }}
               onTouchEnd={(event) => {
                 if (swipeStart.current !== null && event.changedTouches[0]?.clientY - swipeStart.current > 60) close();
                 swipeStart.current = null;
               }}>
-              {mobile && <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#d8d0c6]" aria-hidden="true" />}
-              <div className="flex items-center justify-between gap-3">
-                <p className="min-w-0 truncate text-sm font-semibold">{title}</p>
-                <button type="button" aria-label="Close album actions" onClick={close} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-[#f4f1ec]"><X size={18} aria-hidden="true" /></button>
-              </div>
-            </div>
+              <div className="h-1 w-10 rounded-full bg-[#d8d0c6]" aria-hidden="true" />
+            </div>}
             <div className="album-menu-items">
               {actions.map(({ label, icon: Icon, disabled, destructive, onSelect }) => (
                 <button key={label} type="button" disabled={disabled} className={`album-menu-item ${destructive ? "text-[#9a3f34]" : "text-[#202124]"}`}

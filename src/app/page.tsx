@@ -2,6 +2,8 @@
 
 import { Album as AlbumIcon, Clock3, Heart, LogOut, Vote, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createUploadQueue } from "@/lib/upload-queue.mjs";
+import { clearMediaDetailsCache } from "@/lib/media-details";
 import { Albums } from "@/components/albums/Albums";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { Dashboard } from "@/components/dashboard/Dashboard";
@@ -30,6 +32,7 @@ type WorkspaceData = {
   couple: Couple | null;
   users: User[];
   media: Media[];
+  mediaIndex?: Pick<Media, "id" | "type" | "title" | "uploadedByUserId" | "capturedAt" | "location" | "status">[];
   voteSessions: VoteSession[];
   albums: Album[];
   albumChangeRequests: AlbumChangeRequest[];
@@ -45,8 +48,6 @@ type PendingUpload = {
   id: string;
   file: File;
 };
-
-const uploadCompletionStallMs = 2500;
 
 const emptyCouple: Couple = {
   id: "",
@@ -67,10 +68,6 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   }
 
   return payload as T;
-}
-
-function delay(ms: number) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 export default function Home() {
@@ -101,35 +98,41 @@ export default function Home() {
   const [partnerInviteEmailSent, setPartnerInviteEmailSent] = useState(false);
   const [onboardingError, setOnboardingError] = useState("");
   const [uploadTasks, setUploadTasks] = useState<UploadTask[]>([]);
+  const [uploadQueue] = useState(() => createUploadQueue(2));
+  const uploadGeneration = useRef(0);
+  const invalidateUploads = useCallback(() => { uploadGeneration.current++; }, []);
+  const uploadRequests = useRef(new Set<XMLHttpRequest>());
+  const newUploadTasksRef = useRef(new Map<string, string>());
+  const uploadPreviewUrls = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = uploadPreviewUrls.current;
+    const tasks = newUploadTasksRef.current;
+    const requests = uploadRequests.current;
+    return () => { invalidateUploads(); uploadQueue.clear(); urls.forEach((url) => URL.revokeObjectURL(url)); urls.clear(); tasks.clear(); requests.forEach((request) => request.abort()); requests.clear(); };
+  }, [uploadQueue, invalidateUploads]);
+  function dismissUploadTask(id: string) {
+    setUploadTasks((tasks) => tasks.filter((task) => task.id !== id));
+  }
   const [isMediaUploadDragActive, setIsMediaUploadDragActive] = useState(false);
   const handleUploadRef = useRef<(files: FileList | File[] | null) => Promise<Media[]>>(async () => []);
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(false);
   const [pendingApiCount, setPendingApiCount] = useState(0);
   const [workspaceError, setWorkspaceError] = useState("");
 
-  const activeVoteSession =
-    voteSessions.find((session) => session.id === activeVoteSessionId) ?? voteSessions[0];
-  const voteMedia = activeVoteSession
-    ? mediaItems.filter((item) => activeVoteSession.mediaIds.includes(item.id))
-    : [];
-  const sessionMediaIds = new Set(voteSessions.flatMap((session) => session.mediaIds));
+  const activeVoteSession = voteSessions.find((session) => session.id === activeVoteSessionId) ?? voteSessions[0];
+  const mediaById = useMemo(() => new Map(mediaItems.map((item) => [item.id, item])), [mediaItems]);
+  const voteMedia = useMemo(() => activeVoteSession?.mediaIds.flatMap((id) => { const item = mediaById.get(id); return item ? [item] : []; }) || [], [activeVoteSession, mediaById]);
   const latestAlbum = albums[0] ?? null;
-  const albumMediaIds = new Set(albums.flatMap((album) => album.mediaIds));
-  const pendingAlbumAddMediaIds = new Set(
-    albumChangeRequests
-      .filter((request) => request.status === "pending" && request.type === "add")
-      .flatMap((request) => request.mediaIds),
-  );
-  const unsortedMedia = mediaItems.filter(
-    (item) =>
-      !sessionMediaIds.has(item.id) &&
-      !albumMediaIds.has(item.id) &&
-      !pendingAlbumAddMediaIds.has(item.id),
-  );
-  const albumMedia = latestAlbum
-    ? mediaItems.filter((item) => latestAlbum.mediaIds.includes(item.id))
-    : [];
-  const comments = voteSessions.flatMap((session) => session.comments);
+  const unsortedMedia = useMemo(() => {
+    const assigned = new Set([
+      ...voteSessions.flatMap((session) => session.mediaIds),
+      ...albums.flatMap((album) => album.mediaIds),
+      ...albumChangeRequests.filter((request) => request.status === "pending" && request.type === "add").flatMap((request) => request.mediaIds),
+    ]);
+    return mediaItems.filter((item) => !assigned.has(item.id));
+  }, [mediaItems, voteSessions, albums, albumChangeRequests]);
+  const albumMedia = useMemo(() => latestAlbum?.mediaIds.flatMap((id) => { const item = mediaById.get(id); return item ? [item] : []; }) || [], [latestAlbum, mediaById]);
+  const comments = useMemo(() => voteSessions.flatMap((session) => session.comments), [voteSessions]);
   const currentUser = users.find((user) => user.id === currentUserId) ?? null;
   const hasPartner = couple.partnerIds.filter(Boolean).length >= 2;
   const isApiPending = pendingApiCount > 0;
@@ -170,7 +173,8 @@ export default function Home() {
       setCurrentUserId(workspace.currentUserId);
       setCouple(workspace.couple ?? emptyCouple);
       setUsers(workspace.users);
-      setMediaItems(workspace.media);
+      clearMediaDetailsCache();
+      setMediaItems(workspace.mediaIndex ? workspace.mediaIndex.map((item) => ({ ...item, coupleId: workspace.couple?.id || "", url: "" })) : workspace.media);
       setVoteSessions(workspace.voteSessions);
       setActiveVoteSessionId((current) =>
         workspace.voteSessions.some((session) => session.id === current)
@@ -247,7 +251,16 @@ export default function Home() {
   }
 
   async function handleLogout() {
+    uploadGeneration.current++;
+    uploadQueue.clear();
+    uploadPreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    uploadPreviewUrls.current.clear();
+    newUploadTasksRef.current.clear();
+    setUploadTasks([]);
+    uploadRequests.current.forEach((request) => request.abort());
+    uploadRequests.current.clear();
     await withApiLoader(() => requestJson<{ ok: boolean }>("/api/auth/logout", { method: "POST" }));
+    clearMediaDetailsCache();
     setIsAuthenticated(false);
     setCurrentUserId("");
     setUsers([]);
@@ -322,34 +335,43 @@ export default function Home() {
     }
   }
 
-  function uploadFilesWithProgress(uploadItems: PendingUpload[]) {
-    return new Promise<{ media: Media[] }>((resolve, reject) => {
-      const formData = new FormData();
-      uploadItems.forEach(({ file }) => formData.append("files", file));
+  function releaseUploadPreview(id: string) {
+    const url = newUploadTasksRef.current.get(id);
+    if (url) { URL.revokeObjectURL(url); uploadPreviewUrls.current.delete(url); }
+    newUploadTasksRef.current.delete(id);
+  }
 
+  function uploadFileWithProgress({ id, file }: PendingUpload, generation: number) {
+    return new Promise<Media[]>((resolve, reject) => {
+      const formData = new FormData();
+      formData.append("files", file);
       const request = new XMLHttpRequest();
+      uploadRequests.current.add(request);
       request.open("POST", "/api/media");
+      const update = (progress: number, status: "uploading" | "processing") => {
+        if (uploadGeneration.current !== generation) return;
+        setUploadTasks((tasks) => tasks.map((task) => task.id === id && (task.progress !== progress || task.status !== status) ? { ...task, progress, status } : task));
+      };
+      update(0, "uploading");
       request.upload.onprogress = (event) => {
         if (!event.lengthComputable) return;
-        const progress = Math.max(1, Math.round((event.loaded / event.total) * 100));
-        const uploadIds = new Set(uploadItems.map((item) => item.id));
-        setUploadTasks((tasks) =>
-          tasks.map((task) =>
-            uploadIds.has(task.id)
-              ? { ...task, progress, status: progress >= 100 ? "processing" : "uploading" }
-              : task,
-          ),
-        );
+        const progress = Math.min(100, Math.max(0, Math.round(event.loaded / event.total * 100)));
+        update(progress, event.loaded >= event.total ? "processing" : "uploading");
       };
+      request.upload.onload = () => update(100, "processing");
       request.onload = () => {
-        const payload = JSON.parse(request.responseText || "{}") as { media?: Media[]; error?: string };
-        if (request.status < 200 || request.status >= 300) {
+        uploadRequests.current.delete(request);
+        let payload: { media?: Media[]; error?: string };
+        try { payload = JSON.parse(request.responseText || "{}"); }
+        catch { reject(new Error("Invalid upload response")); return; }
+        if (request.status < 200 || request.status >= 300 || !payload.media?.length) {
           reject(new Error(payload.error || "Failed to upload media"));
           return;
         }
-        resolve({ media: payload.media ?? [] });
+        resolve(payload.media);
       };
-      request.onerror = () => reject(new Error("Failed to upload media"));
+      request.onerror = () => { uploadRequests.current.delete(request); reject(new Error("Failed to upload media")); };
+      request.onabort = () => { uploadRequests.current.delete(request); reject(new Error("Upload cancelled")); };
       request.send(formData);
     });
   }
@@ -359,54 +381,36 @@ export default function Home() {
     activeSectionAfterUpload: AppSection = "media",
   ): Promise<Media[]> {
     if (!files?.length) return [];
-    const fileList = Array.from(files);
-    const uploadItems = fileList.map((file) => ({
-      id: `${file.name}-${file.lastModified}-${file.size}-${crypto.randomUUID()}`,
-      file,
-    }));
-    const taskIds = new Set(uploadItems.map((item) => item.id));
+    const generation = uploadGeneration.current;
+    const uploadItems = Array.from(files).map((file) => ({ id: crypto.randomUUID(), file }));
+    const newTasks = uploadItems.map(({ id, file }): UploadTask => {
+      const previewUrl = file.type.startsWith("video/") ? "" : URL.createObjectURL(file);
+      if (previewUrl) { uploadPreviewUrls.current.add(previewUrl); newUploadTasksRef.current.set(id, previewUrl); }
+      return { id, name: file.name, type: file.type.startsWith("video/") ? "video" : "photo", previewUrl, progress: 0, status: "queued" };
+    });
+    setWorkspaceError("");
+    setUploadTasks((tasks) => [...newTasks, ...tasks]);
+    setActiveSection(activeSectionAfterUpload);
 
-    try {
-      setWorkspaceError("");
-      setUploadTasks((tasks) => [
-        ...uploadItems.map(({ id, file }): UploadTask => ({
-          id,
-          name: file.name,
-          type: file.type.startsWith("video/") ? "video" : "photo",
-          previewUrl: URL.createObjectURL(file),
-          progress: 0,
-          status: "uploading",
-        })),
-        ...tasks,
-      ]);
-      setActiveSection(activeSectionAfterUpload);
-
-      const result = await withApiLoader(() => uploadFilesWithProgress(uploadItems));
-
-      setUploadTasks((tasks) =>
-        tasks.map((task) =>
-          taskIds.has(task.id) ? { ...task, progress: 100, status: "done" } : task,
-        ),
-      );
-      await delay(uploadCompletionStallMs);
-      setUploadTasks((tasks) => {
-        tasks
-          .filter((task) => taskIds.has(task.id))
-          .forEach((task) => URL.revokeObjectURL(task.previewUrl));
-        return tasks.filter((task) => !taskIds.has(task.id));
-      });
-      setMediaItems((items) => [...result.media, ...items]);
-      return result.media;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to upload media";
-      setWorkspaceError(message);
-      setUploadTasks((tasks) =>
-        tasks.map((task) =>
-          taskIds.has(task.id) ? { ...task, status: "error", error: message } : task,
-        ),
-      );
-      return [];
-    }
+    const results = await withApiLoader(() => Promise.all(uploadItems.map((item) =>
+      uploadQueue.add(async () => {
+        if (uploadGeneration.current !== generation) throw new Error("Upload cancelled");
+        const media = await uploadFileWithProgress(item, generation);
+        if (uploadGeneration.current === generation) {
+          setMediaItems((items) => [...media, ...items]);
+          setUploadTasks((tasks) => tasks.filter((task) => task.id !== item.id));
+        }
+        return media;
+      }).catch((error: unknown) => {
+        if (uploadGeneration.current === generation) {
+          const message = error instanceof Error ? error.message : "Failed to upload media";
+          setWorkspaceError(`${item.file.name}: ${message}`);
+          setUploadTasks((tasks) => tasks.map((task) => task.id === item.id ? { ...task, previewUrl: "", status: "error", error: message } : task));
+        }
+        return [] as Media[];
+      }).finally(() => releaseUploadPreview(item.id)),
+    )));
+    return uploadGeneration.current === generation ? (results as Media[][]).flat() : [];
   }
 
   useEffect(() => {
@@ -870,6 +874,7 @@ export default function Home() {
             setActiveSessionId={setActiveVoteSessionId}
             unsortedMedia={unsortedMedia}
             uploadTasks={uploadTasks}
+            dismissUploadTask={dismissUploadTask}
             isUploadDragActive={isMediaUploadDragActive}
             comments={comments}
             commentDrafts={commentDrafts}

@@ -1,3 +1,6 @@
+"use client";
+
+import { VirtualMediaGrid } from "@/components/media/VirtualMediaGrid";
 import { MediaPreview } from "@/components/media/MediaPreview";
 import type { Media } from "@/lib/entities";
 import { cn } from "@/lib/utils";
@@ -15,8 +18,8 @@ export function MediaMosaic({
   onToggleMedia?: (mediaId: string) => void;
 }) {
   return (
-    <div className="relative mt-4 grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-      {mediaItems.map((item) => {
+    <div className="relative mt-4 min-w-0">
+      <VirtualMediaGrid items={mediaItems} renderItem={(item) => {
         const isSelected = selectedMediaIds?.has(item.id) ?? false;
 
         return (
@@ -70,7 +73,7 @@ export function MediaMosaic({
             )}
           </div>
         );
-      })}
+      }} />
     </div>
   );
 }

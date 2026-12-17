@@ -1,4 +1,4 @@
-import { findActiveCoupleForUser, requireUserContext, unauthorizedResponse } from "@/lib/auth";
+import { requireUserContext, unauthorizedResponse } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
 import {
   serializeAlbum,
@@ -10,7 +10,7 @@ import {
   serializeUser,
   serializeVoteSession,
 } from "@/lib/api-serializers";
-import { AlbumChangeRequestModel, AlbumModel, MediaModel, MemoryModel, TimelineItemModel, UserModel, VoteSessionModel } from "@/lib/models";
+import { AlbumChangeRequestModel, AlbumModel, CoupleModel, MediaModel, MemoryModel, TimelineItemModel, UserModel, VoteSessionModel } from "@/lib/models";
 
 export const runtime = "nodejs";
 
@@ -20,7 +20,7 @@ export async function GET() {
     const context = await requireUserContext();
     const [user, couple] = await Promise.all([
       UserModel.findById(context.userId).lean(),
-      findActiveCoupleForUser(context.userId),
+      context.coupleId ? CoupleModel.findById(context.coupleId) : Promise.resolve(null),
     ]);
     if (!user) return unauthorizedResponse();
 
@@ -40,9 +40,8 @@ export async function GET() {
 
     const coupleId = couple._id;
 
-    const [users, media, voteSessions, albums, albumChangeRequests, memories, timeline] = await Promise.all([
-      UserModel.find().sort({ createdAt: 1 }).lean(),
-      MediaModel.find({ coupleId }).sort({ createdAt: -1 }).lean(),
+    const [media, voteSessions, albums, albumChangeRequests, memories, timeline] = await Promise.all([
+      MediaModel.find({ coupleId }).select("type title uploadedByUserId capturedAt location status").sort({ _id: -1 }).lean(),
       VoteSessionModel.find({ coupleId }).sort({ createdAt: -1 }).lean(),
       AlbumModel.find({ coupleId }).sort({ createdAt: -1 }).lean(),
       AlbumChangeRequestModel.find({ coupleId }).sort({ createdAt: -1 }).lean(),
@@ -50,11 +49,27 @@ export async function GET() {
       TimelineItemModel.find({ coupleId }).sort({ date: -1 }).lean(),
     ]);
 
+    const participantIds = new Set([
+      ...couple.partnerIds.map(String),
+      ...media.map((item) => String(item.uploadedByUserId)),
+      ...voteSessions.flatMap((session) => [
+        ...(session.invitedUserIds || []).map(String),
+        ...(session.votes || []).map((vote: { voterUserId: unknown }) => String(vote.voterUserId)),
+        ...(session.comments || []).map((comment: { userId: unknown }) => String(comment.userId)),
+      ]),
+      ...albums.flatMap((album) => (album.comments || []).map((comment: { userId: unknown }) => String(comment.userId))),
+    ]);
+    const users = await UserModel.find({ _id: { $in: [...participantIds].filter((id) => /^[a-f0-9]{24}$/i.test(id)) } }).select("name email avatarUrl role").sort({ createdAt: 1 }).lean();
+
     return Response.json({
       currentUserId: String(user._id),
         couple: serializeCouple(couple.toObject()),
       users: users.map(serializeUser),
-      media: media.map(serializeMedia),
+      media: [],
+      mediaIndex: media.map((item) => {
+        const { id, type, title, uploadedByUserId, capturedAt, location, status } = serializeMedia(item);
+        return { id, type, title, uploadedByUserId, capturedAt, location, status };
+      }),
       voteSessions: voteSessions.map(serializeVoteSession),
       albums: albums.map(serializeAlbum),
       albumChangeRequests: albumChangeRequests.map(serializeAlbumChangeRequest),
