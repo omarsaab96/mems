@@ -41,7 +41,7 @@ export const MediaCard = memo(function MediaCard({ item, sourceId, sourceItems, 
         onDragStart={(event) => handlers.current.startMediaDrag(event, item)}
         onDragEnd={() => handlers.current.finishMediaDrag()}
         className={cn(
-          "group relative aspect-square cursor-grab overflow-hidden rounded-md bg-[#f4f1ec] ring-offset-2 ring-offset-white active:cursor-grabbing",
+          "group relative aspect-square cursor-grab overflow-hidden rounded-xl bg-[#f4f1ec] ring-offset-2 ring-offset-white active:cursor-grabbing",
           sourceId === "tray"
             ? "min-h-[136px] flex-[0_0_calc((100%-0.5rem)/2)] max-[1300px]:min-h-[116px]"
             : "min-h-[180px] max-[1300px]:min-h-[132px]",

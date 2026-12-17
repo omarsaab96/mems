@@ -4,14 +4,14 @@ import { formatDate } from "@/lib/utils";
 export function Timeline({ timeline }: { timeline: TimelineItem[] }) {
   if (!timeline.length) {
     return (
-      <section className="rounded-md border border-[#e6e0d8] bg-[#202124] p-5 text-sm font-medium text-white/70 shadow-sm">
+      <section className="rounded-xl border border-[#e6e0d8] bg-[#202124] p-5 text-sm font-medium text-white/70 shadow-sm">
         No timeline items yet.
       </section>
     );
   }
 
   return (
-    <section className="rounded-md border border-[#e6e0d8] bg-[#202124] p-5 text-white shadow-sm">
+    <section className="rounded-xl border border-[#e6e0d8] bg-[#202124] p-5 text-white shadow-sm">
       <div className="space-y-5">
         {timeline.map((item) => (
           <article key={item.id} className="border-l border-[#6d7777] pl-4">

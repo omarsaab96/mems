@@ -97,7 +97,7 @@ export function AppShell({
             title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!sidebarCollapsed}
             aria-controls="desktop-sidebar"
-            className="mb-3 flex p-1 shrink-0 items-center justify-center self-end rounded-md text-[#6b7177] bg-[#fbfaf8] hover:bg-[#f4f1ec] absolute right-0 top-2 translate-1/2"
+            className="mb-3 flex p-1 shrink-0 items-center justify-center self-end rounded-xl text-[#6b7177] bg-[#fbfaf8] hover:bg-[#f4f1ec] absolute right-0 top-2 translate-1/2"
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen size={20} aria-hidden="true" />
@@ -112,7 +112,7 @@ export function AppShell({
                 sidebarCollapsed && "justify-center",
               )}
             >
-              <div className="flex h-11 w-11 items-center justify-center rounded-md bg-[#ef6f5e] text-white max-[1300px]:h-10 max-[1300px]:w-10">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#ef6f5e] text-white max-[1300px]:h-10 max-[1300px]:w-10">
                 <Heart size={20} fill="currentColor" aria-hidden="true" />
               </div>
               <div className={sidebarCollapsed ? "hidden" : undefined}>
@@ -141,7 +141,7 @@ export function AppShell({
                     title={sidebarCollapsed ? (label as string) : undefined}
                     aria-current={activeSection === id ? "page" : undefined}
                     className={cn(
-                      "flex h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-semibold transition max-[1300px]:h-10 max-[1300px]:gap-2 max-[1300px]:text-[13px]",
+                      "flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition max-[1300px]:h-10 max-[1300px]:gap-2 max-[1300px]:text-[13px]",
                       sidebarCollapsed && "justify-center px-0",
                       activeSection === id
                         ? "bg-[#fff1ec] text-[#b84f3f]"
@@ -157,7 +157,7 @@ export function AppShell({
 
             <div
               className={cn(
-                "mt-8 rounded-md bg-[#202124] p-4 text-white max-[1300px]:mt-6 max-[1300px]:p-3",
+                "mt-8 rounded-xl bg-[#202124] p-4 text-white max-[1300px]:mt-6 max-[1300px]:p-3",
                 sidebarCollapsed && "hidden",
               )}
             >
@@ -202,7 +202,7 @@ export function AppShell({
               aria-label="Profile settings"
               title={sidebarCollapsed ? "Profile settings" : undefined}
               className={cn(
-                "flex w-full items-center gap-3 rounded-md p-2 text-left transition hover:bg-[#f4f1ec]",
+                "flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-[#f4f1ec]",
                 sidebarCollapsed && "justify-center",
               )}
             >
@@ -244,7 +244,7 @@ export function AppShell({
                 onClick={() => uploadInput.current?.click()}
                 aria-label="Upload media"
                 title={sidebarCollapsed ? "Upload media" : undefined}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border border-[#d8d0c6] text-sm font-semibold text-[#1f7a7a] transition hover:bg-[#e3f1ed]"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#d8d0c6] text-sm font-semibold text-[#1f7a7a] transition hover:bg-[#e3f1ed]"
               >
                 <Upload size={16} aria-hidden="true" />
                 {!sidebarCollapsed && "Upload media"}
@@ -305,7 +305,7 @@ export function AppShell({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {headerActions}
-                <label className="hidden lg:inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#1f7a7a] px-4 text-sm font-semibold text-white shadow-sm max-[1300px]:h-10 max-[1300px]:px-3">
+                <label className="hidden lg:inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1f7a7a] px-4 text-sm font-semibold text-white shadow-sm max-[1300px]:h-10 max-[1300px]:px-3">
                   <Upload size={17} aria-hidden="true" />
                   Upload media
                   <input

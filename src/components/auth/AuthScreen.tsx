@@ -56,7 +56,7 @@ export function AuthScreen({
             ].map(([label, Icon]) => {
               const DisplayIcon = Icon as typeof Lock;
               return (
-                <div key={label as string} className="rounded-md bg-white/14 p-4">
+                <div key={label as string} className="rounded-xl bg-white/14 p-4">
                   <DisplayIcon size={20} aria-hidden="true" />
                   <p className="mt-3 text-sm font-semibold">{label as string}</p>
                 </div>
@@ -75,13 +75,13 @@ export function AuthScreen({
             </h2>
           </div>
 
-          <div className="mb-6 grid grid-cols-2 rounded-md bg-[#f4f1ec] p-1">
+          <div className="mb-6 grid grid-cols-2 rounded-xl bg-[#f4f1ec] p-1">
             <button
               type="button"
               aria-pressed={authMode === "login"}
               onClick={() => setAuthMode("login")}
               className={cn(
-                "h-11 rounded-md text-sm font-semibold transition",
+                "h-11 rounded-xl text-sm font-semibold transition",
                 authMode === "login" ? "bg-white shadow-sm" : "text-[#6b7177]",
               )}
             >
@@ -92,7 +92,7 @@ export function AuthScreen({
               aria-pressed={authMode === "register"}
               onClick={() => setAuthMode("register")}
               className={cn(
-                "h-11 rounded-md text-sm font-semibold transition",
+                "h-11 rounded-xl text-sm font-semibold transition",
                 authMode === "register" ? "bg-white shadow-sm" : "text-[#6b7177]",
               )}
             >
@@ -103,7 +103,7 @@ export function AuthScreen({
           {authMode === "register" && (
             <label className="mb-4 block">
               <span className="mb-2 block text-sm font-semibold">Name</span>
-              <span className="flex h-12 items-center gap-3 rounded-md border border-[#d8d0c6] bg-white px-3">
+              <span className="flex h-12 items-center gap-3 rounded-xl border border-[#d8d0c6] bg-white px-3">
                 <User size={18} className="shrink-0 text-[#6b7177]" aria-hidden="true" />
                 <input className="min-w-0 flex-1 text-base outline-none" name="name" autoComplete="name" placeholder="john" />
               </span>
@@ -112,7 +112,7 @@ export function AuthScreen({
 
           <label className="mb-4 block">
             <span className="mb-2 block text-sm font-semibold">Email</span>
-              <span className="flex h-12 items-center gap-3 rounded-md border border-[#d8d0c6] bg-white px-3">
+              <span className="flex h-12 items-center gap-3 rounded-xl border border-[#d8d0c6] bg-white px-3">
                 <Mail size={18} className="shrink-0 text-[#6b7177]" aria-hidden="true" />
               <input className="min-w-0 flex-1 text-base outline-none" name="email" autoComplete="email" inputMode="email" autoCapitalize="none" type="email" placeholder="john@example.com" />
             </span>
@@ -120,7 +120,7 @@ export function AuthScreen({
 
           <label className="mb-6 block">
             <span className="mb-2 block text-sm font-semibold">Password</span>
-            <span className="flex h-12 items-center gap-3 rounded-md border border-[#d8d0c6] bg-white px-3">
+            <span className="flex h-12 items-center gap-3 rounded-xl border border-[#d8d0c6] bg-white px-3">
               <Lock size={18} className="shrink-0 text-[#6b7177]" aria-hidden="true" />
               <input
                 className="min-w-0 flex-1 text-base outline-none"
@@ -134,7 +134,7 @@ export function AuthScreen({
                 onClick={() => setShowPassword((value) => !value)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 title={showPassword ? "Hide password" : "Show password"}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[#6b7177] hover:bg-[#f4f1ec] hover:text-[#202124]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#6b7177] hover:bg-[#f4f1ec] hover:text-[#202124]"
               >
                 {showPassword ? (
                   <EyeOff size={18} aria-hidden="true" />
@@ -146,14 +146,14 @@ export function AuthScreen({
           </label>
 
           {error && (
-            <p role="alert" className="mb-4 break-words rounded-md border border-[#ef6f5e] bg-[#fff1ec] p-2 text-xs font-semibold text-[#ef6f5e]">
+            <p role="alert" className="mb-4 break-words rounded-xl border border-[#ef6f5e] bg-[#fff1ec] p-2 text-xs font-semibold text-[#ef6f5e]">
               {error}
             </p>
           )}
 
           <button
             type="submit"
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-md bg-[#202124] px-5 text-sm font-semibold text-white shadow-sm"
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#202124] px-5 text-sm font-semibold text-white shadow-sm"
           >
             <Heart size={17} fill="currentColor" aria-hidden="true" />
             {authMode === "login" ? "Enter dashboard" : "Create account"}

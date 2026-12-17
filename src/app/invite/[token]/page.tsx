@@ -84,9 +84,9 @@ export default function InvitePage({
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#fbfaf8] p-5 text-[#202124]">
-      <section className="w-full max-w-md rounded-md border border-[#e6e0d8] bg-white p-6 shadow-sm">
+      <section className="w-full max-w-md rounded-xl border border-[#e6e0d8] bg-white p-6 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-md bg-[#ef6f5e] text-white">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#ef6f5e] text-white">
             <Heart size={22} fill="currentColor" aria-hidden="true" />
           </div>
           <div>
@@ -96,19 +96,19 @@ export default function InvitePage({
         </div>
 
         {isLoading && (
-          <p className="mt-6 rounded-md bg-[#f4f1ec] p-3 text-sm font-semibold text-[#6b7177]">
+          <p className="mt-6 rounded-xl bg-[#f4f1ec] p-3 text-sm font-semibold text-[#6b7177]">
             Loading invite...
           </p>
         )}
 
         {!isLoading && invite && invite.status !== "pending" && (
-          <p className="mt-6 rounded-md bg-[#f4f1ec] p-3 text-sm font-semibold text-[#6b7177]">
+          <p className="mt-6 rounded-xl bg-[#f4f1ec] p-3 text-sm font-semibold text-[#6b7177]">
             This invite is {invite.status}.
           </p>
         )}
 
         {isDeclined && (
-          <p className="mt-6 rounded-md bg-[#f4f1ec] p-3 text-sm font-semibold text-[#6b7177]">
+          <p className="mt-6 rounded-xl bg-[#f4f1ec] p-3 text-sm font-semibold text-[#6b7177]">
             Invite declined.
           </p>
         )}
@@ -124,7 +124,7 @@ export default function InvitePage({
               {!invite.inviteeExists && (
                 <label className="block">
                   <span className="mb-2 block text-sm font-semibold">Your name</span>
-                  <span className="flex h-12 items-center gap-3 rounded-md border border-[#d8d0c6] bg-white px-3">
+                  <span className="flex h-12 items-center gap-3 rounded-xl border border-[#d8d0c6] bg-white px-3">
                     <User size={18} className="text-[#6b7177]" aria-hidden="true" />
                     <input
                       className="w-full outline-none"
@@ -140,7 +140,7 @@ export default function InvitePage({
                 <span className="mb-2 block text-sm font-semibold">
                   {invite.inviteeExists ? "Password" : "Create password"}
                 </span>
-                <span className="flex h-12 items-center gap-3 rounded-md border border-[#d8d0c6] bg-white px-3">
+                <span className="flex h-12 items-center gap-3 rounded-xl border border-[#d8d0c6] bg-white px-3">
                   <Lock size={18} className="text-[#6b7177]" aria-hidden="true" />
                   <input
                     className="w-full outline-none"
@@ -153,7 +153,7 @@ export default function InvitePage({
                     type="button"
                     onClick={() => setShowPassword((value) => !value)}
                     title={showPassword ? "Hide password" : "Show password"}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#6b7177] hover:bg-[#f4f1ec] hover:text-[#202124]"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#6b7177] hover:bg-[#f4f1ec] hover:text-[#202124]"
                   >
                     {showPassword ? (
                       <EyeOff size={18} aria-hidden="true" />
@@ -165,7 +165,7 @@ export default function InvitePage({
               </label>
 
               {error && (
-                <p className="rounded-md border border-[#f1c7be] bg-[#fff1ec] p-3 text-sm font-semibold text-[#9a3f34]">
+                <p className="rounded-xl border border-[#f1c7be] bg-[#fff1ec] p-3 text-sm font-semibold text-[#9a3f34]">
                   {error}
                 </p>
               )}
@@ -174,13 +174,13 @@ export default function InvitePage({
                 <button
                   type="button"
                   onClick={declineInvite}
-                  className="inline-flex h-11 items-center justify-center rounded-md border border-[#d8d0c6] text-sm font-semibold"
+                  className="inline-flex h-11 items-center justify-center rounded-xl border border-[#d8d0c6] text-sm font-semibold"
                 >
                   Decline
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex h-11 items-center justify-center rounded-md bg-[#202124] text-sm font-semibold text-white"
+                  className="inline-flex h-11 items-center justify-center rounded-xl bg-[#202124] text-sm font-semibold text-white"
                 >
                   Accept
                 </button>
@@ -190,7 +190,7 @@ export default function InvitePage({
         )}
 
         {!isLoading && !invite && error && (
-          <p className="mt-6 rounded-md border border-[#f1c7be] bg-[#fff1ec] p-3 text-sm font-semibold text-[#9a3f34]">
+          <p className="mt-6 rounded-xl border border-[#f1c7be] bg-[#fff1ec] p-3 text-sm font-semibold text-[#9a3f34]">
             {error}
           </p>
         )}

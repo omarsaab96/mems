@@ -26,7 +26,7 @@ export function Dashboard({
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (
-            <article key={stat.label} className="rounded-md border border-[#e6e0d8] bg-white p-4 shadow-sm max-[1300px]:p-3">
+            <article key={stat.label} className="rounded-xl border border-[#e6e0d8] bg-white p-4 shadow-sm max-[1300px]:p-3">
               <Icon size={20} className="text-[#ef6f5e]" aria-hidden="true" />
               <p className="mt-4 text-3xl font-semibold max-[1300px]:mt-3 max-[1300px]:text-2xl">{stat.value}</p>
               <p className="text-sm font-medium text-[#6b7177]">{stat.label}</p>
@@ -36,7 +36,7 @@ export function Dashboard({
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr] max-[1300px]:gap-4">
-        <section className="rounded-md border border-[#e6e0d8] bg-white p-5 shadow-sm max-[1300px]:p-4">
+        <section className="rounded-xl border border-[#e6e0d8] bg-white p-5 shadow-sm max-[1300px]:p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-[#6b7177]">Latest album</p>
@@ -47,7 +47,7 @@ export function Dashboard({
             <button
               type="button"
               onClick={() => setActiveSection("albums")}
-              className="rounded-md border border-[#d8d0c6] px-3 py-2 text-sm font-semibold"
+              className="rounded-xl border border-[#d8d0c6] px-3 py-2 text-sm font-semibold"
             >
               Go to albums
             </button>
@@ -60,7 +60,7 @@ export function Dashboard({
           )}
         </section>
 
-        <section className="rounded-md border border-[#e6e0d8] bg-white p-5 shadow-sm max-[1300px]:p-4">
+        <section className="rounded-xl border border-[#e6e0d8] bg-white p-5 shadow-sm max-[1300px]:p-4">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-[#6b7177]">Needs voting</p>
@@ -76,7 +76,7 @@ export function Dashboard({
           <button
             type="button"
             onClick={() => setActiveSection("media")}
-            className="mt-5 rounded-md border border-[#d8d0c6] px-3 py-2 text-sm font-semibold"
+            className="mt-5 rounded-xl border border-[#d8d0c6] px-3 py-2 text-sm font-semibold"
           >
             Review media
           </button>

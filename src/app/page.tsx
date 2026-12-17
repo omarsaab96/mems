@@ -833,20 +833,20 @@ export default function Home() {
       onOpenProfile={openProfileModal}
     >
       {isApiPending && (
-        <div className="fixed right-5 top-5 z-[70] inline-flex h-10 items-center gap-2 rounded-md border border-[#d8d0c6] bg-white/95 px-3 text-sm font-semibold text-[#202124] shadow-lg backdrop-blur">
+        <div className="fixed right-5 top-5 z-[70] inline-flex h-10 items-center gap-2 rounded-xl border border-[#d8d0c6] bg-white/95 px-3 text-sm font-semibold text-[#202124] shadow-lg backdrop-blur">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#d8d0c6] border-t-[#1f7a7a]" />
           Syncing
         </div>
       )}
 
       {workspaceError && (
-        <div className="mb-5 rounded-md border border-[#f1c7be] bg-[#fff1ec] p-4 text-sm font-semibold text-[#9a3f34]">
+        <div className="mb-5 rounded-xl border border-[#f1c7be] bg-[#fff1ec] p-4 text-sm font-semibold text-[#9a3f34]">
           {workspaceError}
         </div>
       )}
 
       {isLoadingWorkspace && (
-        <div className="rounded-md border border-[#e6e0d8] bg-white p-5 text-sm font-semibold text-[#6b7177]">
+        <div className="rounded-xl border border-[#e6e0d8] bg-white p-5 text-sm font-semibold text-[#6b7177]">
           Loading workspace...
         </div>
       )}
@@ -923,7 +923,7 @@ export default function Home() {
         >
           <form
             onSubmit={submitFolderModal}
-            className="w-full max-w-sm rounded-md bg-white p-5 shadow-2xl"
+            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
@@ -932,7 +932,7 @@ export default function Home() {
                 type="button"
                 title="Close"
                 onClick={() => setIsFolderModalOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-[#f4f1ec]"
+                className="flex h-9 w-9 items-center justify-center rounded-xl hover:bg-[#f4f1ec]"
               >
                 <X size={18} aria-hidden="true" />
               </button>
@@ -942,19 +942,19 @@ export default function Home() {
               onChange={(event) => setFolderNameDraft(event.target.value)}
               placeholder="Folder name"
               autoFocus
-              className="mt-4 w-full rounded-md border border-[#d8d0c6] px-3 py-2 text-sm outline-none focus:border-[#1f7a7a]"
+              className="mt-4 w-full rounded-xl border border-[#d8d0c6] px-3 py-2 text-sm outline-none focus:border-[#1f7a7a]"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setIsFolderModalOpen(false)}
-                className="inline-flex h-10 items-center justify-center rounded-md border border-[#d8d0c6] px-4 text-sm font-semibold"
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-[#d8d0c6] px-4 text-sm font-semibold"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="inline-flex h-10 items-center justify-center rounded-md bg-[#202124] px-4 text-sm font-semibold text-white"
+                className="inline-flex h-10 items-center justify-center rounded-xl bg-[#202124] px-4 text-sm font-semibold text-white"
               >
                 Create
               </button>
@@ -972,7 +972,7 @@ export default function Home() {
         >
           <form
             onSubmit={submitProfileModal}
-            className="w-full max-w-sm rounded-md bg-white p-5 shadow-2xl"
+            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
@@ -981,7 +981,7 @@ export default function Home() {
                 type="button"
                 title="Close"
                 onClick={() => setIsProfileModalOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-[#f4f1ec]"
+                className="flex h-9 w-9 items-center justify-center rounded-xl hover:bg-[#f4f1ec]"
               >
                 <X size={18} aria-hidden="true" />
               </button>
@@ -991,7 +991,7 @@ export default function Home() {
               <input
                 value={profileNameDraft}
                 onChange={(event) => setProfileNameDraft(event.target.value)}
-                className="w-full rounded-md border border-[#d8d0c6] px-3 py-2 text-sm outline-none focus:border-[#1f7a7a]"
+                className="w-full rounded-xl border border-[#d8d0c6] px-3 py-2 text-sm outline-none focus:border-[#1f7a7a]"
               />
             </label>
             <label className="mt-4 block">
@@ -1000,11 +1000,11 @@ export default function Home() {
                 value={profileAvatarDraft}
                 onChange={(event) => setProfileAvatarDraft(event.target.value)}
                 placeholder="https://..."
-                className="w-full rounded-md border border-[#d8d0c6] px-3 py-2 text-sm outline-none focus:border-[#1f7a7a]"
+                className="w-full rounded-xl border border-[#d8d0c6] px-3 py-2 text-sm outline-none focus:border-[#1f7a7a]"
               />
             </label>
             {profileError && (
-              <p className="mt-4 rounded-md border border-[#f1c7be] bg-[#fff1ec] p-3 text-sm font-semibold text-[#9a3f34]">
+              <p className="mt-4 rounded-xl border border-[#f1c7be] bg-[#fff1ec] p-3 text-sm font-semibold text-[#9a3f34]">
                 {profileError}
               </p>
             )}
@@ -1012,20 +1012,20 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setIsProfileModalOpen(false)}
-                className="inline-flex h-10 items-center justify-center rounded-md border border-[#d8d0c6] px-4 text-sm font-semibold"
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-[#d8d0c6] px-4 text-sm font-semibold"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="inline-flex h-10 items-center justify-center rounded-md bg-[#202124] px-4 text-sm font-semibold text-white"
+                className="inline-flex h-10 items-center justify-center rounded-xl bg-[#202124] px-4 text-sm font-semibold text-white"
               >
                 Save
               </button>
             </div>
             <div className="mt-5 border-t border-[#e6e0d8] pt-4">
               <button type="button" onClick={() => { void handleLogout(); }} disabled={isApiPending}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-[#d8d0c6] text-sm font-semibold text-[#9a3f34] transition hover:bg-[#f8e4df] disabled:opacity-50">
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#d8d0c6] text-sm font-semibold text-[#9a3f34] transition hover:bg-[#f8e4df] disabled:opacity-50">
                 <LogOut size={17} aria-hidden="true" />Log out
               </button>
             </div>

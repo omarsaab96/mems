@@ -260,7 +260,7 @@ export function MediaVoting({
   useEffect(() => {
     const ghost = document.createElement("div");
     ghost.className =
-      "fixed left-[-9999px] top-[-9999px] flex items-center gap-2 rounded-md border border-[#1f7a7a] bg-white px-3 py-2 text-sm font-semibold text-[#202124] shadow-2xl";
+      "fixed left-[-9999px] top-[-9999px] flex items-center gap-2 rounded-xl border border-[#1f7a7a] bg-white px-3 py-2 text-sm font-semibold text-[#202124] shadow-2xl";
 
     const count = document.createElement("div");
     count.style.width = "34px";
@@ -760,7 +760,7 @@ export function MediaVoting({
     return (
       <article
         key={task.id}
-        className="relative aspect-square min-h-[136px] flex-[0_0_calc((100%-0.5rem)/2)] overflow-hidden rounded-md bg-[#f4f1ec] max-[1300px]:min-h-[116px]"
+        className="relative aspect-square min-h-[136px] flex-[0_0_calc((100%-0.5rem)/2)] overflow-hidden rounded-xl bg-[#f4f1ec] max-[1300px]:min-h-[116px]"
       >
         {task.type === "video" ? <div className="flex h-full w-full items-center justify-center"><Video size={28} aria-hidden="true" /></div> : task.previewUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -807,8 +807,8 @@ export function MediaVoting({
   return (
     <>
       {isUploadDragActive && (
-        <div className="pointer-events-none fixed inset-x-4 bottom-6 top-6 z-30 flex items-center justify-center rounded-md border-2 border-dashed border-[#1f7a7a] bg-[#e3f1ed]/82 text-center shadow-2xl shadow-[#202124]/18 backdrop-blur-sm">
-          <div className="rounded-md px-5 py-4">
+        <div className="pointer-events-none fixed inset-x-4 bottom-6 top-6 z-30 flex items-center justify-center rounded-xl border-2 border-dashed border-[#1f7a7a] bg-[#e3f1ed]/82 text-center shadow-2xl shadow-[#202124]/18 backdrop-blur-sm">
+          <div className="rounded-xl px-5 py-4">
             <ImagePlus
               className="media-empty-icon mx-auto text-[#1f7a7a]"
               size={34}
@@ -846,12 +846,12 @@ export function MediaVoting({
               <button
                 type="button"
                 onClick={onAddFolder}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-[#d8d0c6] bg-white px-4 text-sm font-semibold text-[#202124] shadow-sm transition hover:bg-[#f4f1ec] max-[1300px]:h-10 max-[1300px]:px-3"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#d8d0c6] bg-white px-4 text-sm font-semibold text-[#202124] shadow-sm transition hover:bg-[#f4f1ec] max-[1300px]:h-10 max-[1300px]:px-3"
               >
                 <FolderPlus size={17} aria-hidden="true" />
                 New folder
               </button>
-              <label className="hidden lg:inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#1f7a7a] px-4 text-sm font-semibold text-white shadow-sm max-[1300px]:h-10 max-[1300px]:px-3">
+              <label className="hidden lg:inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1f7a7a] px-4 text-sm font-semibold text-white shadow-sm max-[1300px]:h-10 max-[1300px]:px-3">
                 <Upload size={17} aria-hidden="true" />
                 Upload media
                 <input
@@ -865,7 +865,7 @@ export function MediaVoting({
             </div>
           </header>
 
-          {/*<div className="rounded-md border border-[#e6e0d8] bg-white p-5 shadow-sm">
+          {/*<div className="rounded-xl border border-[#e6e0d8] bg-white p-5 shadow-sm">
           <div>
             <div>
               <h3 className="text-2xl font-semibold tracking-normal">Folders</h3>
@@ -878,7 +878,7 @@ export function MediaVoting({
         </div>*/}
 
           {!voteSessions.length && (
-            <div className="flex min-h-[420px] items-center justify-center rounded-md border border-dashed border-[#d8d0c6] bg-white p-8 text-center">
+            <div className="flex min-h-[420px] items-center justify-center rounded-xl border border-dashed border-[#d8d0c6] bg-white p-8 text-center">
               <div>
                 <ImagePlus
                   className="media-empty-icon mx-auto text-[#ef6f5e]"
@@ -976,7 +976,7 @@ export function MediaVoting({
                               }
                             }}
                             autoFocus
-                            className="w-full min-w-0 rounded-md border border-[#1f7a7a] bg-white px-2 py-1 text-xl font-semibold tracking-normal outline-none max-[1300px]:text-lg"
+                            className="w-full min-w-0 rounded-xl border border-[#1f7a7a] bg-white px-2 py-1 text-xl font-semibold tracking-normal outline-none max-[1300px]:text-lg"
                             aria-label="Folder name"
                           />
                         ) : (
@@ -1058,7 +1058,7 @@ export function MediaVoting({
                   )}
 
                   {albumValidationMessage && (
-                    <p className="absolute right-5 top-20 z-30 max-w-sm rounded-md border border-[#ead19b] bg-[#fff8e6] p-3 text-sm font-semibold text-[#8a650e] shadow-lg">
+                    <p className="absolute right-5 top-20 z-30 max-w-sm rounded-xl border border-[#ead19b] bg-[#fff8e6] p-3 text-sm font-semibold text-[#8a650e] shadow-lg">
                       {albumValidationMessage}
                     </p>
                   )}
@@ -1124,7 +1124,7 @@ export function MediaVoting({
 
                     </div>
                   ) : (
-                    <div className="mt-5 rounded-md border border-dashed border-[#d8d0c6] bg-[#fbfaf8] p-6 text-center text-sm font-medium text-[#6b7177]">
+                    <div className="mt-5 rounded-xl border border-dashed border-[#d8d0c6] bg-[#fbfaf8] p-6 text-center text-sm font-medium text-[#6b7177]">
                       Drop media here to build this folder.
                     </div>
                   )}
@@ -1148,7 +1148,7 @@ export function MediaVoting({
             onDragLeave={(event) => handleDragLeave(event, "tray")}
             onDrop={dropIntoTray}
             className={cn(
-              "media-tray flex h-[calc(100vh-2.5rem)] min-h-[420px] min-w-0 flex-col overflow-hidden rounded-md border bg-white/96 shadow-sm transition lg:h-[calc(100vh-4rem)] lg:sticky lg:top-8 max-[1300px]:min-h-[360px] max-[1300px]:lg:top-5",
+              "media-tray flex h-[calc(100vh-2.5rem)] min-h-[420px] min-w-0 flex-col overflow-hidden rounded-xl border bg-white/96 shadow-sm transition lg:h-[calc(100vh-4rem)] lg:sticky lg:top-8 max-[1300px]:min-h-[360px] max-[1300px]:lg:top-5",
               "border-[#d8d0c6]",
             )}
           >
@@ -1176,7 +1176,7 @@ export function MediaVoting({
               <div
                 role="group"
                 aria-label="Filter media tray"
-                className="flex items-center gap-1 border-1 border-[#e6e0d8] p-1 rounded-md"
+                className="flex items-center gap-1 border-1 border-[#e6e0d8] p-1 rounded-xl"
               >
                 {(
                   [
@@ -1210,7 +1210,7 @@ export function MediaVoting({
                       setLastSelectionContext(null);
                     }}
                     className={cn(
-                      "flex p-1 items-center justify-center rounded-md transition",
+                      "flex p-1 items-center justify-center rounded-[8px] transition",
                       trayFilter === value
                         ? "bg-[#1f7a7a] text-white"
                         : "text-[#6b7177] hover:bg-[#f4f1ec]",
@@ -1332,7 +1332,7 @@ export function MediaVoting({
           onClick={() => setConfirmingAlbumSessionId(null)}
         >
           <div
-            className="w-full max-w-sm rounded-md bg-white p-5 shadow-2xl"
+            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <h3 className="text-lg font-semibold">Create album?</h3>
@@ -1344,7 +1344,7 @@ export function MediaVoting({
               <button
                 type="button"
                 onClick={() => resetAlbumValidation(confirmingAlbumSession.id)}
-                className="inline-flex h-10 items-center justify-center rounded-md border border-[#d8d0c6] px-4 text-sm font-semibold"
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-[#d8d0c6] px-4 text-sm font-semibold"
               >
                 No
               </button>
@@ -1353,7 +1353,7 @@ export function MediaVoting({
                 onClick={() =>
                   void confirmAlbumCreation(confirmingAlbumSession.id)
                 }
-                className="inline-flex h-10 items-center justify-center rounded-md bg-[#1f7a7a] px-4 text-sm font-semibold text-white"
+                className="inline-flex h-10 items-center justify-center rounded-xl bg-[#1f7a7a] px-4 text-sm font-semibold text-white"
               >
                 Yes
               </button>
@@ -1370,7 +1370,7 @@ export function MediaVoting({
           onClick={() => setSelectedMediaId(null)}
         >
           <div
-            className="media-preview-dialog relative grid max-h-[92vh] w-full max-w-6xl overflow-hidden rounded-md bg-white shadow-2xl lg:grid-cols-[minmax(0,1fr)_390px]"
+            className="media-preview-dialog relative grid max-h-[92vh] w-full max-w-6xl overflow-hidden rounded-xl bg-white shadow-2xl lg:grid-cols-[minmax(0,1fr)_390px]"
             onClick={(event) => event.stopPropagation()}
           >
             <SwipePreview
@@ -1418,7 +1418,7 @@ export function MediaVoting({
                   type="button"
                   onClick={() => setSelectedMediaId(null)}
                   title="Close media viewer"
-                  className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-[#f4f1ec]"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl hover:bg-[#f4f1ec]"
                 >
                   <X size={18} aria-hidden="true" />
                 </button>
@@ -1429,7 +1429,7 @@ export function MediaVoting({
                   <button
                     type="button"
                     onClick={() => vote(selectedMedia.id, "keep")}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#e3f1ed] text-sm font-semibold text-[#1f7a7a]"
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#e3f1ed] text-sm font-semibold text-[#1f7a7a]"
                   >
                     <Check size={16} aria-hidden="true" />
                     Keep {selectedCounts.keep}
@@ -1437,7 +1437,7 @@ export function MediaVoting({
                   <button
                     type="button"
                     onClick={() => vote(selectedMedia.id, "delete")}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#f8e4df] text-sm font-semibold text-[#9a3f34]"
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#f8e4df] text-sm font-semibold text-[#9a3f34]"
                   >
                     <Trash2 size={16} aria-hidden="true" />
                     Delete {selectedCounts.delete}
@@ -1480,7 +1480,7 @@ export function MediaVoting({
                     );
                   })}
                   {!selectedComments.length && (
-                    <p className="rounded-md bg-[#f4f1ec] p-3 text-sm text-[#6b7177]">
+                    <p className="rounded-xl bg-[#f4f1ec] p-3 text-sm text-[#6b7177]">
                       No comments yet.
                     </p>
                   )}
@@ -1498,12 +1498,12 @@ export function MediaVoting({
                       }))
                     }
                     placeholder="Add a comment"
-                    className="min-w-0 flex-1 rounded-md border border-[#d8d0c6] bg-white px-3 py-2 text-sm outline-none focus:border-[#1f7a7a]"
+                    className="min-w-0 flex-1 rounded-xl border border-[#d8d0c6] bg-white px-3 py-2 text-sm outline-none focus:border-[#1f7a7a]"
                   />
                   <button
                     type="button"
                     onClick={() => addComment(selectedMedia.id)}
-                    className="flex h-10 w-10 items-center justify-center rounded-md bg-[#202124] text-white"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#202124] text-white"
                     title="Add comment"
                   >
                     <Plus size={16} aria-hidden="true" />
