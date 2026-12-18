@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Camera,
   Check,
+  CircleDashed,
   ChevronLeft,
   ChevronRight,
   FolderPlus,
@@ -49,6 +50,7 @@ import {
   type VoteSession,
   type VoteValue,
 } from "@/lib/entities";
+import { refineGalleryLayout } from "@/lib/gallery-layout.mjs";
 import { validateFolderMedia } from "@/lib/album-validation.mjs";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -106,7 +108,7 @@ export function MediaVoting({
   comments: MediaComment[];
   commentDrafts: Record<string, string>;
   setCommentDrafts: Dispatch<SetStateAction<Record<string, string>>>;
-  vote: (mediaId: string, value: VoteValue) => void;
+  vote: (mediaId: string, value: VoteValue) => Promise<void>;
   addComment: (mediaId: string) => void;
   buildAlbumFromVotes: (sessionId?: string) => Promise<void>;
   removeUploadedMedia: (mediaId: string) => void;
@@ -126,6 +128,50 @@ export function MediaVoting({
   )
     ? requestedDetailSessionId
     : null;
+  const detailMediaVersion = voteSessions.find((session) => session.id === detailSessionId)?.mediaIds.join(",") || "";
+  const [layoutRevision, setLayoutRevision] = useState(0);
+  const [detailLayout, setDetailLayout] = useState<{ id: string; version: string; media: Array<Pick<Media, "id" | "aspectRatio" | "thumbnailUrl" | "naturalThumbnailUrl" | "previewUnavailable">>; error?: string } | null>(null);
+  useEffect(() => {
+    if (!detailSessionId) return;
+    const controller = new AbortController();
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let initialLoad = true;
+    const scheduleNext = () => { refreshTimer = setTimeout(() => { if (document.hidden) scheduleNext(); else void load(); }, 15000); };
+    const load = async () => {
+      try {
+        const response = await fetch(`/api/folders/${detailSessionId}/layout`, { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Could not load gallery");
+        const data = await response.json() as { media: Array<Pick<Media, "id" | "aspectRatio" | "thumbnailUrl" | "naturalThumbnailUrl" | "previewUnavailable">> };
+        if (controller.signal.aborted) return;
+        const preserveGeometry = !initialLoad;
+        initialLoad = false;
+        setDetailLayout((previous) => {
+          const sameFolder = preserveGeometry && previous?.id === detailSessionId && previous.version === detailMediaVersion && !previous.error;
+          if (sameFolder) {
+            const media = refineGalleryLayout(previous.media, data.media);
+            return media === previous.media ? previous : { id: detailSessionId, version: detailMediaVersion, media };
+          }
+          return { id: detailSessionId, version: detailMediaVersion, media: data.media };
+        });
+        if (data.media.some((item) => !item.naturalThumbnailUrl && item.thumbnailUrl)) {
+          scheduleNext();
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) setDetailLayout((previous) => previous?.id === detailSessionId && !previous.error ? previous : { id: detailSessionId, version: detailMediaVersion, media: [], error: error instanceof Error ? error.message : "Could not load gallery" });
+      }
+    };
+    void load();
+    return () => { controller.abort(); clearTimeout(refreshTimer); };
+  }, [detailSessionId, detailMediaVersion, layoutRevision]);
+  const layoutReady = detailLayout?.id === detailSessionId && detailLayout.version === detailMediaVersion;
+  const [folderFilter, setFolderFilter] = useState<{ folderId: string; value: "all" | "keep" | "delete" | "unvoted" } | null>(null);
+  const activeFolderFilter = folderFilter?.folderId === detailSessionId ? folderFilter.value : "all";
+  const filteredFolderIds = useMemo(() => {
+    const session = voteSessions.find((item) => item.id === detailSessionId);
+    if (!session || activeFolderFilter === "all") return null;
+    const voted = new Set(session.votes.filter((item) => item.voterUserId === currentUserId && (activeFolderFilter === "unvoted" || item.value === activeFolderFilter)).map((item) => item.mediaId));
+    return new Set(session.mediaIds.filter((id) => activeFolderFilter === "unvoted" ? !voted.has(id) : voted.has(id)));
+  }, [voteSessions, detailSessionId, activeFolderFilter, currentUserId]);
   const [trayFilter, setTrayFilter] = useState<"all" | "photo" | "video">(
     "all",
   );
@@ -136,6 +182,28 @@ export function MediaVoting({
   const [selectedMediaIds, setSelectedMediaIds] = useState<Set<string>>(
     new Set(),
   );
+  const [isSavingSelectedVotes, setIsSavingSelectedVotes] = useState(false);
+  const [selectedVoteError, setSelectedVoteError] = useState<string | null>(null);
+
+  async function voteSelected(value: VoteValue) {
+    if (isSavingSelectedVotes || selectedMediaIds.size === 0) return;
+    const ids = Array.from(selectedMediaIds);
+    setIsSavingSelectedVotes(true);
+    setSelectedVoteError(null);
+    try {
+      // Each response contains the full folder state, so save in order.
+      for (const mediaId of ids) await vote(mediaId, value);
+      setSelectedMediaIds((current) => {
+        const remaining = new Set(current);
+        ids.forEach((id) => remaining.delete(id));
+        return remaining;
+      });
+    } catch (error) {
+      setSelectedVoteError(error instanceof Error ? error.message : "Could not save votes. Please try again.");
+    } finally {
+      setIsSavingSelectedVotes(false);
+    }
+  }
   const [lastSelectionContext, setLastSelectionContext] = useState<{
     sourceId: string;
     index: number;
@@ -185,6 +253,18 @@ export function MediaVoting({
 
     return counts;
   }, [voteSessions]);
+  const folderVoteCounts = useMemo(() => new Map(voteSessions.map((session) => {
+    const mediaIds = new Set(session.mediaIds.filter((id) => mediaById.has(id)));
+    const keep = new Set<string>();
+    const deleted = new Set<string>();
+    for (const item of session.votes) {
+      if (item.voterUserId !== currentUserId || !mediaIds.has(item.mediaId)) continue;
+      if (item.value === "keep") keep.add(item.mediaId);
+      else if (item.value === "delete") deleted.add(item.mediaId);
+    }
+    const voted = new Set([...keep, ...deleted]);
+    return [session.id, { keep: keep.size, deleted: deleted.size, unvoted: mediaIds.size - voted.size }] as const;
+  })), [voteSessions, mediaById, currentUserId]);
   const commentsByMediaId = useMemo(() => {
     const grouped = new Map<string, MediaComment[]>();
 
@@ -298,13 +378,15 @@ export function MediaVoting({
 
     return session.mediaIds.flatMap((mediaId) => {
       const item = mediaById.get(mediaId);
-      return item ? [item] : [];
+      return item && (session.id !== detailSessionId || !filteredFolderIds || filteredFolderIds.has(mediaId)) ? [item] : [];
     });
   }, [
     allMedia,
     mediaById,
     previewContext.sourceId,
     filteredTrayMedia,
+    detailSessionId,
+    filteredFolderIds,
     voteSessions,
   ]);
   const selectedPreviewIndex = selectedMedia
@@ -351,7 +433,15 @@ export function MediaVoting({
     return () => window.clearInterval(intervalId);
   }, [albumConfirmationTimers]);
 
-  const mediaBySessionId = useMemo(() => new Map(voteSessions.map((session) => [session.id, session.mediaIds.flatMap((id) => { const item = mediaById.get(id); return item ? [item] : []; })])), [voteSessions, mediaById]);
+  const mediaBySessionId = useMemo(() => {
+    const descriptors = new Map(detailLayout?.media.map((item) => [item.id, item]) || []);
+    return new Map(voteSessions.map((session) => [session.id, session.mediaIds.flatMap((id) => {
+      const item = mediaById.get(id);
+      if (!item) return [];
+      const descriptor = detailLayout?.id === session.id ? descriptors.get(id) : undefined;
+      return [descriptor ? { ...item, ...descriptor } : item];
+    })]));
+  }, [voteSessions, mediaById, detailLayout]);
   function sessionMedia(session: VoteSession) { return mediaBySessionId.get(session.id) || []; }
 
   function openMediaPreview(mediaId: string, sourceId: string) {
@@ -917,7 +1007,9 @@ export function MediaVoting({
             }
           >
             {voteSessions.filter((session) => !detailSessionId || session.id === detailSessionId).map((session) => {
-              const items = sessionMedia(session);
+              const allItems = sessionMedia(session);
+              const items = detailSessionId === session.id && filteredFolderIds ? allItems.filter((item) => filteredFolderIds.has(item.id)) : allItems;
+              const voteSummary = folderVoteCounts.get(session.id);
 
               const isDetail = detailSessionId === session.id;
               const isValidatingAlbum = Boolean(
@@ -985,10 +1077,28 @@ export function MediaVoting({
                           </h3>
                         )}
                       </div>
-                      <p className="flex items-center gap-1 text-xs leading-6 text-[#6b7177]">
-                        <Camera size={14} aria-hidden="true" />
-                        <span>{items.length}</span>
-                      </p>
+                      <div className="flex flex-wrap items-center gap-3 text-xs leading-6">
+                        {([
+                          { value: "all", count: allItems.length, Icon: Camera, color: "text-[#6b7177]", label: "All media" },
+                          { value: "keep", count: voteSummary?.keep || 0, Icon: Check, color: "text-emerald-700", label: "Media you voted to keep" },
+                          { value: "delete", count: voteSummary?.deleted || 0, Icon: Trash2, color: "text-red-600", label: "Media you voted to delete" },
+                          { value: "unvoted", count: voteSummary?.unvoted || 0, Icon: CircleDashed, color: "text-amber-700", label: "Media you have not voted on yet" },
+                        ] as const).map(({ value, count, Icon, color, label }) => isDetail ? (
+                          <button key={value} type="button" aria-pressed={activeFolderFilter === value} aria-label={`${label}: ${count}`} title={label}
+                            className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium transition hover:bg-[#f4f1ec] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f7a7a]", color, activeFolderFilter === value && "bg-[#f4f1ec] ring-1 ring-[#d8d0c6]")}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setFolderFilter({ folderId: session.id, value });
+                              setSelectedMediaIds(new Set());
+                            }}>
+                            <Icon size={14} aria-hidden="true" /><span>{count}</span>
+                          </button>
+                        ) : (
+                          <span key={value} className={cn("inline-flex items-center gap-1 font-medium", color)} title={label} aria-label={`${label}: ${count}`}>
+                            <Icon size={14} aria-hidden="true" /><span>{count}</span>
+                          </span>
+                        ))}
+                      </div>
                     </div>
 
                     <div
@@ -1087,6 +1197,10 @@ export function MediaVoting({
                         </span>
                       )}
                     </div>
+                  ) : !layoutReady || detailLayout?.error ? (
+                    <div className="mt-5 flex min-h-[240px] items-center justify-center gap-3 rounded-xl bg-[#f4f1ec] text-sm text-[#6b7177]" role="status">
+                      {detailLayout?.error ? <><span>{detailLayout.error}</span><button type="button" onClick={(event) => { event.stopPropagation(); setLayoutRevision((revision) => revision + 1); }} className="font-semibold text-[#1f7a7a]">Retry</button></> : "Loading gallery..."}
+                    </div>
                   ) : items.length ? (
                     <div>
                       <div
@@ -1108,7 +1222,7 @@ export function MediaVoting({
                         onPointerUp={endSelectionBox}
                         onPointerCancel={endSelectionBox}
                       >
-                        <VirtualMediaGrid items={items} renderItem={(item, index) => renderMediaCard(item, session.id, items, index)} />
+                        <VirtualMediaGrid items={items} masonry minTileWidth={180} renderItem={(item, index) => renderMediaCard(item, session.id, items, index)} />
                         {selectionBox?.sourceId === session.id && (
                           <div
                             className="pointer-events-none absolute z-30 border border-[#1f7a7a] bg-[#1f7a7a]/14"
@@ -1125,7 +1239,7 @@ export function MediaVoting({
                     </div>
                   ) : (
                     <div className="mt-5 rounded-xl border border-dashed border-[#d8d0c6] bg-[#fbfaf8] p-6 text-center text-sm font-medium text-[#6b7177]">
-                      Drop media here to build this folder.
+                      {activeFolderFilter === "all" ? "Drop media here to build this folder." : "No media matches this filter."}
                     </div>
                   )}
                 </section>
@@ -1273,11 +1387,12 @@ export function MediaVoting({
       </div>
 
       {hasSelection && (
-        <SelectionIsland count={selectedMediaIds.size} onClear={() => setSelectedMediaIds(new Set())}>
+        <SelectionIsland count={selectedMediaIds.size} disabled={isSavingSelectedVotes} onClear={() => setSelectedMediaIds(new Set())}>
               <div className="relative col-span-2 min-w-0 sm:flex-1">
                 <FolderInput size={17} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6b7177]" />
               <select
                 aria-label="Move selected media"
+                disabled={isSavingSelectedVotes}
                 value=""
                 className="h-11 w-full appearance-none truncate rounded-xl border border-[#e6e0d8] bg-[#fbfaf8] pl-10 pr-8 text-sm font-medium text-[#444b52] outline-none transition hover:border-[#b9c8c3] focus-visible:ring-2 focus-visible:ring-[#1f7a7a]"
                 onChange={(event) => {
@@ -1303,24 +1418,23 @@ export function MediaVoting({
               </div>
               <button
                 type="button"
-                onClick={() =>
-                  selectedMediaIds.forEach((mediaId) => vote(mediaId, "keep"))
-                }
+                disabled={isSavingSelectedVotes}
+                onClick={() => void voteSelected("keep")}
                 className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#1f7a7a] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#196767] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f7a7a] focus-visible:ring-offset-2"
               >
                 <Check size={15} aria-hidden="true" />
-                Vote keep
+                {isSavingSelectedVotes ? "Saving…" : "Vote keep"}
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  selectedMediaIds.forEach((mediaId) => vote(mediaId, "delete"))
-                }
+                disabled={isSavingSelectedVotes}
+                onClick={() => void voteSelected("delete")}
                 className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#fff1ec] px-4 text-sm font-semibold text-[#b84f3f] transition hover:bg-[#f8e4df] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b84f3f] focus-visible:ring-offset-2"
               >
                 <Trash2 size={15} aria-hidden="true" />
-                Vote delete
+                {isSavingSelectedVotes ? "Saving…" : "Vote delete"}
               </button>
+              {selectedVoteError && <p role="alert" className="col-span-2 text-sm text-red-600">{selectedVoteError}</p>}
         </SelectionIsland>
       )}
 

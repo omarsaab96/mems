@@ -43,6 +43,9 @@ const mediaSchema = new Schema(
     storageKey: String,
     thumbnailUrl: String,
     thumbnailStorageKey: String,
+    naturalThumbnailStorageKey: String,
+    naturalThumbnailUrl: String,
+    aspectRatio: Number,
     capturedAt: Date,
     location: String,
     memoryId: { type: Schema.Types.ObjectId, ref: "Memory" },
@@ -57,6 +60,7 @@ const mediaSchema = new Schema(
 
 mediaSchema.index({ coupleId: 1, storageKey: 1 });
 mediaSchema.index({ coupleId: 1, thumbnailStorageKey: 1 });
+mediaSchema.index({ coupleId: 1, naturalThumbnailStorageKey: 1 });
 mediaSchema.index({ coupleId: 1, _id: -1 });
 coupleSchema.index({ partnerIds: 1, createdAt: -1 });
 
@@ -195,7 +199,7 @@ function modelWithSchema(
 export const UserModel = modelWithSchema("User", userSchema, ["passwordHash"]);
 export const CoupleModel = modelWithSchema("Couple", coupleSchema);
 export const MemoryModel = modelWithSchema("Memory", memorySchema);
-export const MediaModel = modelWithSchema("Media", mediaSchema);
+export const MediaModel = modelWithSchema("Media", mediaSchema, ["aspectRatio", "naturalThumbnailUrl"]);
 export const VoteSessionModel = modelWithSchema("VoteSession", voteSessionSchema);
 export const AlbumModel = modelWithSchema("Album", albumSchema);
 export const AlbumChangeRequestModel = modelWithSchema("AlbumChangeRequest", albumChangeRequestSchema);

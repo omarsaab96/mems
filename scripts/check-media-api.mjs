@@ -2,6 +2,7 @@ import "dotenv/config";
 import mongoose from "mongoose";
 import { randomBytes, createHash } from "node:crypto";
 import assert from "node:assert/strict";
+import sharp from "sharp";
 
 const origin = process.env.MEDIA_TEST_ORIGIN || "http://localhost:3107";
 if (!["localhost", "127.0.0.1"].includes(new URL(origin).hostname)) throw new Error("Run this check against a local server only");
@@ -32,6 +33,18 @@ try {
   const unrelated = new mongoose.Types.ObjectId();
   assert.equal((await (await request(`/api/media?ids=${unrelated}`)).json()).media.length, 0);
   assert.equal((await fetch(origin + "/api/media?limit=1")).status, 401);
+  const folder = await db.collection("votesessions").findOne({ coupleId: couple._id, "mediaIds.0": { $exists: true } });
+  if (folder) {
+    const layoutResponse = await request(`/api/folders/${folder._id}/layout`);
+    assert.equal(layoutResponse.status, 200);
+    const layout = await layoutResponse.json();
+    assert.ok(layout.media.length > 0);
+    assert.ok(layout.media.every((item) => Number.isFinite(item.aspectRatio) && item.aspectRatio > 0));
+    assert.ok(layout.media.every((item) => !item.previewUnavailable && (item.thumbnailUrl || item.naturalThumbnailUrl)), "Existing thumbnails must render without waiting for uncropped conversions");
+    assert.ok(layout.media.every((item) => !item.url), "Layout descriptors must not load originals");
+    assert.equal((await fetch(origin + `/api/folders/${folder._id}/layout`)).status, 401);
+    console.log(`Folder geometry ready before image downloads (${layout.media.length} descriptors).`);
+  }
   const video = await db.collection("media").findOne({ coupleId: couple._id, type: "video", storageKey: { $exists: true }, thumbnailStorageKey: { $exists: true, $ne: "" } });
   assert.ok(video);
   const url = `/api/media/files/${video.storageKey}`;
@@ -53,11 +66,32 @@ try {
   assert.equal(thumbnail.status, 200);
   assert.equal(thumbnail.headers.get("content-type"), "image/jpeg");
   assert.ok((await thumbnail.arrayBuffer()).byteLength > 100);
+  if (process.env.MEDIA_STORAGE_PROVIDER === "spaces") {
+    const redirect = await request(`/api/media/files/${video.thumbnailStorageKey}`, { redirect: "manual" });
+    assert.equal(redirect.status, 307);
+    assert.ok(new URL(redirect.headers.get("location")).hostname.endsWith("digitaloceanspaces.com"));
+    console.log("Thumbnail redirects directly to a private Spaces download.");
+  }
+  const photo = await db.collection("media").findOne({ coupleId: couple._id, type: "photo", storageKey: { $exists: true } });
+  assert.ok(photo);
+  const natural = await request(`/api/media/${photo._id}/preview`);
+  assert.equal(natural.status, 200);
+  const naturalBytes = Buffer.from(await natural.arrayBuffer());
+  const dimensions = await sharp(naturalBytes).metadata();
+  const savedPhoto = await db.collection("media").findOne({ _id: photo._id });
+  assert.equal(savedPhoto.aspectRatio, dimensions.width / dimensions.height);
+  assert.equal(savedPhoto.url, photo.url, "Generating a preview preserves the original URL");
+  assert.equal(savedPhoto.thumbnailUrl, photo.thumbnailUrl, "Existing list thumbnails stay unchanged");
+  const cachedNatural = await request(`/api/media/${photo._id}/preview`);
+  assert.equal(cachedNatural.status, 200);
+  assert.deepEqual(Buffer.from(await cachedNatural.arrayBuffer()), naturalBytes);
+  assert.equal((await fetch(origin + `/api/media/${photo._id}/preview`)).status, 401);
+  console.log(`Private uncropped preview and cache passed (${dimensions.width}x${dimensions.height}).`);
   assert.equal((await fetch(origin + url)).status, 401);
   const session = await db.collection("sessions").findOne({ _id: sessionId });
   assert.equal(session.lastSeenAt.getTime(), lastSeenAt.getTime(), "Image/video reads must not write the session");
   const album = await db.collection("albums").findOne({ coupleId: couple._id, "mediaIds.1": { $exists: true } });
-  if (album) {
+  if (album && !process.env.MEDIA_TEST_SKIP_ZIP) {
     const selected = await db.collection("media").find({ _id: { $in: album.mediaIds }, type: "photo", storageKey: { $exists: true } }).limit(2).toArray();
     if (selected.length === 2) {
       const zip = await request(`/api/albums/${album._id}/download?mediaIds=${selected.map((item) => item._id).join(",")}`);

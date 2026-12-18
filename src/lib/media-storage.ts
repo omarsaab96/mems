@@ -1,11 +1,13 @@
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createReadStream } from "fs";
-import { Readable } from "stream";
+import { pipeline } from "stream/promises";
+import { Readable, Writable } from "stream";
 import { parseByteRange } from "./media-range.mjs";
 import { tmpdir } from "os";
 import { randomBytes } from "crypto";
 import { execFile } from "child_process";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "fs/promises";
 import path from "path";
 import { promisify } from "util";
 import sharp from "sharp";
@@ -133,21 +135,31 @@ export async function saveUploadedMediaFile(file: File, coupleId: string) {
       thumbnailPathOverride: temporaryDirectory ? path.join(temporaryDirectory, "thumbnail.jpg") : undefined,
     });
 
+    const previewStorageKey = thumbnail ? naturalPreviewKey(storageKey) : undefined;
     if (spaces) {
       try {
         await spaces.client.send(new PutObjectCommand({ Bucket: spaces.bucket, Key: spacesObjectKey(storageKey), Body: buffer, ContentType: file.type || "application/octet-stream", ACL: "private" }));
-        if (thumbnail) {
-          await spaces.client.send(new PutObjectCommand({ Bucket: spaces.bucket, Key: spacesObjectKey(thumbnail.storageKey), Body: await readFile(/* turbopackIgnore: true */ path.join(temporaryDirectory!, "thumbnail.jpg")), ContentType: "image/jpeg", ACL: "private" }));
+        if (thumbnail && previewStorageKey) {
+          const previewBuffer = await readFile(/* turbopackIgnore: true */ path.join(temporaryDirectory!, "thumbnail.jpg"));
+          await spaces.client.send(new PutObjectCommand({ Bucket: spaces.bucket, Key: spacesObjectKey(thumbnail.storageKey), Body: previewBuffer, ContentType: "image/jpeg", ACL: "private" }));
+          await spaces.client.send(new PutObjectCommand({ Bucket: spaces.bucket, Key: spacesObjectKey(previewStorageKey), Body: previewBuffer, ContentType: "image/jpeg", ACL: "private" }));
         }
       } catch (error) {
-        await Promise.allSettled([storageKey, ...(thumbnail ? [thumbnail.storageKey] : [])].map((Key) => spaces.client.send(new DeleteObjectCommand({ Bucket: spaces.bucket, Key: spacesObjectKey(Key) }))));
+        await Promise.allSettled([storageKey, ...(thumbnail ? [thumbnail.storageKey] : []), ...(previewStorageKey ? [previewStorageKey] : [])].map((Key) => spaces.client.send(new DeleteObjectCommand({ Bucket: spaces.bucket, Key: spacesObjectKey(Key) }))));
         throw error;
       }
+    } else if (thumbnail && previewStorageKey) {
+      const previewPath = resolveStoragePath(previewStorageKey);
+      await mkdir(path.dirname(previewPath), { recursive: true });
+      await copyFile(resolveStoragePath(thumbnail.storageKey), previewPath);
     }
     return {
       storageKey,
       thumbnailStorageKey: thumbnail?.storageKey,
       thumbnailUrl: thumbnail?.url,
+      naturalThumbnailStorageKey: previewStorageKey,
+      naturalThumbnailUrl: previewStorageKey ? `/api/media/files/${previewStorageKey}` : undefined,
+      aspectRatio: thumbnail?.aspectRatio,
       url: `/api/media/files/${storageKey}`,
     };
   } finally {
@@ -179,7 +191,7 @@ async function createThumbnail({
     if (mediaType === "photo") {
       await sharp(buffer)
         .rotate()
-        .resize(420, 420, { fit: "cover", withoutEnlargement: true })
+        .resize({ width: 420, withoutEnlargement: true })
         .jpeg({ quality: 72, mozjpeg: true })
         .toFile(thumbnailPath);
     } else {
@@ -199,9 +211,11 @@ async function createThumbnail({
       ], { timeout: 60000, windowsHide: true });
     }
 
+    const dimensions = await sharp(thumbnailPath).metadata();
     return {
       storageKey: thumbnailStorageKey,
       url: `/api/media/files/${thumbnailStorageKey}`,
+      aspectRatio: dimensions.width && dimensions.height ? dimensions.width / dimensions.height : undefined,
     };
   } catch {
     await rm(thumbnailPath, { force: true }).catch(() => {});
@@ -213,14 +227,15 @@ export async function deleteStoredMediaFile(storageKey: unknown) {
   if (typeof storageKey !== "string" || !storageKey.trim()) return;
 
   const spaces = spacesConfig();
+  const keys = storageKey.includes("/thumbnails/") || storageKey.includes("/previews/") ? [storageKey] : [storageKey, naturalPreviewKey(storageKey)];
   if (spaces) {
-    await spaces.client.send(new DeleteObjectCommand({ Bucket: spaces.bucket, Key: spacesObjectKey(storageKey) }));
+    await Promise.all(keys.map((key) => spaces.client.send(new DeleteObjectCommand({ Bucket: spaces.bucket, Key: spacesObjectKey(key) }))));
   }
   try {
-    await Promise.all([
-      rm(resolveStoragePath(storageKey), { force: true }),
-      rm(resolveStoragePath(storageKey, { legacyDotless: true }), { force: true }),
-    ]);
+    await Promise.all(keys.flatMap((key) => [
+      rm(resolveStoragePath(key), { force: true }),
+      rm(resolveStoragePath(key, { legacyDotless: true }), { force: true }),
+    ]));
   } catch {
     // A missing file should not block deletion of the database record.
   }
@@ -262,4 +277,64 @@ export async function openStoredMediaFile(storageKey: string, rangeHeader: strin
   };
   if (range) headers["Content-Range"] = `bytes ${range.start}-${range.end}/${info.size}`;
   return { body: head ? null : Readable.toWeb(createReadStream(/* turbopackIgnore: true */ filePath, { ...(range || {}), signal })) as ReadableStream<Uint8Array>, status: range && !head ? 206 : 200, headers };
+}
+
+
+export function naturalPreviewKey(storageKey: string) {
+  const parsed = path.posix.parse(storageKey);
+  return `${parsed.dir}/previews/${parsed.name}.jpg`;
+}
+
+type NaturalPreview = { buffer: Buffer; storageKey: string; aspectRatio: number };
+const pendingNaturalPreviews = new Map<string, Promise<NaturalPreview>>();
+const previewWaiters: Array<() => void> = [];
+let activePreviews = 0;
+
+async function withPreviewSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (activePreviews >= 2) await new Promise<void>((resolve) => previewWaiters.push(resolve));
+  else activePreviews++;
+  try { return await work(); }
+  finally {
+    const next = previewWaiters.shift();
+    if (next) next();
+    else activePreviews--;
+  }
+}
+
+// Legacy square thumbnails stay usable in lists. Generate an uncropped derivative
+// only when a photo is first visible in a masonry gallery, then persist it.
+export function createNaturalMediaPreview(storageKey: string): Promise<NaturalPreview> {
+  const existing = pendingNaturalPreviews.get(storageKey);
+  if (existing) return existing;
+  const pending = withPreviewSlot(async () => {
+    const source = await openStoredMediaFile(storageKey);
+    if (!source.body) throw new Error("Media has no image body");
+    const chunks: Buffer[] = [];
+    await pipeline(
+      Readable.fromWeb(source.body as import("stream/web").ReadableStream),
+      sharp().rotate().resize({ width: 420, withoutEnlargement: true }).jpeg({ quality: 76 }),
+      new Writable({ write(chunk, _encoding, done) { chunks.push(Buffer.from(chunk)); done(); } }),
+    );
+    const buffer = Buffer.concat(chunks);
+    const dimensions = await sharp(buffer).metadata();
+    if (!dimensions.width || !dimensions.height) throw new Error("Image dimensions unavailable");
+    const key = naturalPreviewKey(storageKey);
+    const spaces = spacesConfig();
+    if (spaces) await spaces.client.send(new PutObjectCommand({ Bucket: spaces.bucket, Key: spacesObjectKey(key), Body: buffer, ContentType: "image/jpeg", ACL: "private" }));
+    else {
+      const destination = resolveStoragePath(key);
+      await mkdir(path.dirname(destination), { recursive: true });
+      await writeFile(destination, buffer);
+    }
+    return { buffer, storageKey: key, aspectRatio: dimensions.width / dimensions.height };
+  }).finally(() => pendingNaturalPreviews.delete(storageKey));
+  pendingNaturalPreviews.set(storageKey, pending);
+  return pending;
+}
+
+
+export async function signedStoredThumbnailUrl(storageKey: string) {
+  const spaces = spacesConfig();
+  if (!spaces) return null;
+  return getSignedUrl(spaces.client, new GetObjectCommand({ Bucket: spaces.bucket, Key: spacesObjectKey(storageKey) }), { expiresIn: 3600 });
 }

@@ -36,6 +36,9 @@ export type Media = {
   title: string;
   url: string;
   thumbnailUrl?: string;
+  naturalThumbnailUrl?: string;
+  aspectRatio?: number;
+  previewUnavailable?: boolean;
   capturedAt: string;
   location: string;
   memoryId?: string;

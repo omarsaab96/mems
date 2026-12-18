@@ -41,7 +41,7 @@ export async function GET() {
     const coupleId = couple._id;
 
     const [media, voteSessions, albums, albumChangeRequests, memories, timeline] = await Promise.all([
-      MediaModel.find({ coupleId }).select("type title uploadedByUserId capturedAt location status").sort({ _id: -1 }).lean(),
+      MediaModel.find({ coupleId }).select("type title uploadedByUserId capturedAt location status aspectRatio").sort({ _id: -1 }).lean(),
       VoteSessionModel.find({ coupleId }).sort({ createdAt: -1 }).lean(),
       AlbumModel.find({ coupleId }).sort({ createdAt: -1 }).lean(),
       AlbumChangeRequestModel.find({ coupleId }).sort({ createdAt: -1 }).lean(),
@@ -67,8 +67,8 @@ export async function GET() {
       users: users.map(serializeUser),
       media: [],
       mediaIndex: media.map((item) => {
-        const { id, type, title, uploadedByUserId, capturedAt, location, status } = serializeMedia(item);
-        return { id, type, title, uploadedByUserId, capturedAt, location, status };
+        const { id, type, title, uploadedByUserId, capturedAt, location, status, aspectRatio } = serializeMedia(item);
+        return { id, type, title, uploadedByUserId, capturedAt, location, status, aspectRatio };
       }),
       voteSessions: voteSessions.map(serializeVoteSession),
       albums: albums.map(serializeAlbum),

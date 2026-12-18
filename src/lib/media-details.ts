@@ -72,5 +72,6 @@ export function useMediaDetails(item: Media, enabled = true) {
       trimCache();
     };
   }, [item.id, item.url, enabled]);
+  if (!enabled && (item.thumbnailUrl || item.naturalThumbnailUrl)) return item;
   return item.url ? item : resolved?.id === item.id ? resolved : cache.get(item.id) || item;
 }

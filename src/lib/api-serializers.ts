@@ -74,6 +74,8 @@ export function serializeMedia(doc: DocumentRecord): Media {
     title: String(doc.title ?? ""),
     url: String(doc.url ?? ""),
     thumbnailUrl: doc.thumbnailUrl ? String(doc.thumbnailUrl) : undefined,
+    naturalThumbnailUrl: doc.naturalThumbnailUrl ? String(doc.naturalThumbnailUrl) : undefined,
+    aspectRatio: typeof doc.aspectRatio === "number" && Number.isFinite(doc.aspectRatio) && doc.aspectRatio > 0 ? doc.aspectRatio : undefined,
     capturedAt: date(doc.capturedAt),
     location: String(doc.location ?? ""),
     memoryId: doc.memoryId ? id(doc.memoryId) : undefined,

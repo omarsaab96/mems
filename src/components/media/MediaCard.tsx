@@ -58,7 +58,7 @@ export const MediaCard = memo(function MediaCard({ item, sourceId, sourceItems, 
           onDoubleClick={() => handlers.current.openMediaPreview(item.id, sourceId)}
           className="absolute inset-0 text-left"
         >
-          <MediaPreview item={item} fit="cover" />
+          <MediaPreview item={item} fit={sourceId === "tray" ? "cover" : "natural"} />
           {item.type === "video" && (
             <div className="absolute left-[50%] top-[50%] -translate-x-1/2 -translate-y-1/2 flex items-center gap-1 justify-center p-2 rounded-full bg-black/55 text-white">
               <Play size={10} fill="currentColor" aria-hidden="true" />

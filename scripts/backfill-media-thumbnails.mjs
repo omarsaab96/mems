@@ -28,7 +28,7 @@ function localPath(key) {
   if (!result.startsWith(root + path.sep)) throw new Error("Invalid storage key");
   return result;
 }
-const schema = new mongoose.Schema({ type: String, storageKey: String, thumbnailUrl: String, thumbnailStorageKey: String }, { collection: "media" });
+const schema = new mongoose.Schema({ type: String, storageKey: String, thumbnailUrl: String, thumbnailStorageKey: String, naturalThumbnailUrl: String, aspectRatio: Number }, { collection: "media" });
 const Media = mongoose.models.Media || mongoose.model("Media", schema);
 
 async function generate(media) {
@@ -49,11 +49,16 @@ async function generate(media) {
     } else if (s3) {
       const response = await fetch(source, { signal: AbortSignal.timeout(60000) });
       if (!response.ok || !response.body) throw new Error("Source unavailable");
-      await pipeline(Readable.fromWeb(response.body), sharp().rotate().resize(420, 420, { fit: "cover", withoutEnlargement: true }).jpeg({ quality: 72 }), (await import("node:fs")).createWriteStream(output));
-    } else await sharp(source).rotate().resize(420, 420, { fit: "cover", withoutEnlargement: true }).jpeg({ quality: 72 }).toFile(output);
+      await pipeline(Readable.fromWeb(response.body), sharp().rotate().resize({ width: 420, withoutEnlargement: true }).jpeg({ quality: 72 }), (await import("node:fs")).createWriteStream(output));
+    } else await sharp(source).rotate().resize({ width: 420, withoutEnlargement: true }).jpeg({ quality: 72 }).toFile(output);
     if (s3) await s3.send(new PutObjectCommand({ Bucket: process.env.SPACES_BUCKET, Key: objectKey(thumbnailKey), Body: await readFile(output), ContentType: "image/jpeg", ACL: "private" }));
     else { const destination = localPath(thumbnailKey); await mkdir(path.dirname(destination), { recursive: true }); await (await import("node:fs/promises")).copyFile(output, destination); }
-    await Media.updateOne({ _id: media._id, storageKey: media.storageKey }, { $set: { thumbnailStorageKey: thumbnailKey, thumbnailUrl: `/api/media/files/${thumbnailKey}` } });
+    const dimensions = await sharp(output).metadata();
+    await Media.updateOne({ _id: media._id, storageKey: media.storageKey }, { $set: {
+      thumbnailStorageKey: thumbnailKey, thumbnailUrl: `/api/media/files/${thumbnailKey}`,
+      naturalThumbnailUrl: `/api/media/files/${thumbnailKey}`,
+      aspectRatio: dimensions.width / dimensions.height,
+    } });
     console.log(`Generated thumbnail for ${media._id}`);
     return true;
   } catch (error) {

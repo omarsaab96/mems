@@ -209,3 +209,31 @@ For authenticated API smoke checks against a running local production server, se
 The script creates a temporary local session and removes it when finished.
 
 Configuration follows [DigitalOcean's AWS SDK guide](https://docs.digitalocean.com/products/spaces/reference/aws-sdks/).
+
+
+Masonry galleries use stored aspect ratios and load their layout descriptors in a
+single request before rendering. Image decoding only fades pixels into the reserved
+frame; it never changes tile positions. Before upgrading an existing library, run
+`npm run media:prepare-previews` to prepare uncropped previews and aspect ratios.
+This resumable command preserves originals and existing list thumbnails. Use
+`node scripts/prepare-media-previews.mjs --concurrency=16` for faster maintenance.
+Progressive JPEGs can supply a complete low-resolution scan suitable for the small
+preview; other files use the full original. Conversion does not run in image GETs.
+Spaces thumbnails redirect to short-lived signed URLs after authentication; original
+video requests continue to use the authenticated streaming/range route.
+
+
+For legacy libraries, `npm run media:prepare-dimensions` reads small file headers to
+store geometry without converting images. Masonry galleries reserve the correct size with a solid gray placeholder until the
+uncropped preview is decoded, then fade it in without displaying cropped thumbnails.
+Visible folders refresh preview URLs in the background; their stored tile geometry
+stays fixed throughout that visit. There is no manual preview-refresh step.
+
+
+Masonry reads only `naturalThumbnailUrl`, pointing into each couple's `previews/`
+folder. Original files and `thumbnails/` remain available for other pages. New
+uploads create both a thumbnail and a separate uncropped preview. The preparation
+command also moves legacy preview references into `previews/` by copying assets;
+it never deletes thumbnails. It verifies all preview objects and compares protected
+original/thumbnail object sizes and ETags before and after migration, saving the
+report in `.logs/preview-migration-result.json`.

@@ -32,7 +32,7 @@ type WorkspaceData = {
   couple: Couple | null;
   users: User[];
   media: Media[];
-  mediaIndex?: Pick<Media, "id" | "type" | "title" | "uploadedByUserId" | "capturedAt" | "location" | "status">[];
+  mediaIndex?: Pick<Media, "id" | "type" | "title" | "uploadedByUserId" | "capturedAt" | "location" | "status" | "aspectRatio">[];
   voteSessions: VoteSession[];
   albums: Album[];
   albumChangeRequests: AlbumChangeRequest[];
